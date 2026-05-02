@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Ridgey — Multi-State Playground</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: #0a0a0f; color: #c0c4cc; font-family: 'JetBrains Mono', 'Courier New', monospace; min-height: 100vh; }
+
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid rgba(255, 107, 43, 0.15);
+    display: flex; justify-content: space-between; align-items: center;
+    background: linear-gradient(180deg, #14100c 0%, #0a0a0f 100%);
+  }
+  header h1 { font-size: 13px; letter-spacing: 0.22em; color: #ff8855; font-weight: 600; }
+  header .sub { font-size: 10px; color: rgba(200,200,220,0.4); letter-spacing: 0.1em; }
+
+  .controls {
+    display: flex; gap: 16px; padding: 16px 28px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    align-items: center; flex-wrap: wrap;
+  }
+  .controls label { font-size: 11px; color: rgba(200,200,220,0.6); display: flex; align-items: center; gap: 8px; letter-spacing: 0.08em; }
+  .controls input[type="range"] { width: 100px; }
+  .controls input[type="checkbox"] { accent-color: #ff6b2b; }
+  .controls select {
+    background: #1a1814; color: #d0d0d0; border: 1px solid rgba(255,107,43,0.3);
+    padding: 4px 8px; border-radius: 4px; font-family: inherit; font-size: 11px;
+  }
+  .controls .hint { margin-left: auto; font-size: 10px; color: rgba(200,200,220,0.35); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    background: rgba(255,107,43,0.08);
+    padding: 2px;
+  }
+  .cell {
+    background: #0d0d12;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.3s;
+  }
+  .cell:hover { background: #12121a; }
+
+  .cell.checker {
+    background-image:
+      linear-gradient(45deg, rgba(255,255,255,0.02) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255,255,255,0.02) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.02) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.02) 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  }
+
+  .cell.silhouette svg * { fill: #fff !important; stroke: none !important; }
+  .cell.silhouette svg text { display: none !important; }
+
+  .cell-label {
+    position: absolute;
+    top: 12px; left: 12px;
+    font-size: 10px; letter-spacing: 0.2em;
+    color: rgba(255,107,43,0.55);
+    text-transform: uppercase;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .cell-sub {
+    position: absolute;
+    bottom: 12px; left: 12px;
+    font-size: 9px;
+    color: rgba(200,200,220,0.3);
+    letter-spacing: 0.05em;
+    pointer-events: none;
+  }
+
+  /* Floor line inside each cell for grounding reference */
+  .cell::after {
+    content: '';
+    position: absolute;
+    bottom: 25%;
+    left: 15%; right: 15%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,107,43,0.15), transparent);
+    pointer-events: none;
+  }
+
+  .character-wrap {
+    width: 180px; height: 180px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ─────────────────────────────────────────────────────────
+     RIDGEY ANIMATIONS (copied from styles.ts, with additions)
+     ───────────────────────────────────────────────────────── */
+  @keyframes ridgey-idle-bob {
+    0%, 100% { transform: translateY(0px) rotate(-1deg); }
+    50%       { transform: translateY(-4px) rotate(1deg); }
+  }
+  @keyframes ridgey-idle-glow {
+    0%, 100% { filter: drop-shadow(0 0 4px #ff6b2b) drop-shadow(0 0 10px #ff3a00); }
+    50%       { filter: drop-shadow(0 0 8px #ffaa44) drop-shadow(0 0 18px #ff6b2b); }
+  }
+  @keyframes ridgey-breathe {
+    0%, 100% { transform: scale(1, 1); }
+    50%      { transform: scale(1.015, 0.99); }
+  }
+  @keyframes ridgey-eye-blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    96%           { transform: scaleY(0.05); }
+  }
+  @keyframes ridgey-eye-blink-double {
+    0%, 88%, 92%, 100% { transform: scaleY(1); }
+    90%, 94%           { transform: scaleY(0.05); }
+  }
+  @keyframes ridgey-think-orbit {
+    from { transform: rotate(0deg) translateX(28px) rotate(0deg); }
+    to   { transform: rotate(360deg) translateX(28px) rotate(-360deg); }
+  }
+  @keyframes ridgey-think-orbit-reverse {
+    from { transform: rotate(0deg) translateX(28px) rotate(0deg); }
+    to   { transform: rotate(-360deg) translateX(28px) rotate(360deg); }
+  }
+  @keyframes ridgey-think-body {
+    0%, 100% { transform: rotate(-2deg); }
+    50%      { transform: rotate(2deg); }
+  }
+  @keyframes ridgey-think-pulse {
+    0%, 100% { opacity: 0.4; r: 3; }
+    50%      { opacity: 1.0; r: 5; }
+  }
+  @keyframes ridgey-work-hammer {
+    0%   { transform: rotate(-40deg) translateY(0); }
+    40%  { transform: rotate(30deg) translateY(4px); }
+    50%  { transform: rotate(35deg) translateY(5px); }
+    60%  { transform: rotate(-40deg) translateY(0); }
+    100% { transform: rotate(-40deg) translateY(0); }
+  }
+  @keyframes ridgey-spark1 {
+    0%, 60%, 100% { opacity: 0; transform: translate(0,0) scale(0); }
+    55%  { opacity: 1; transform: translate(8px, -6px) scale(1); }
+    65%  { opacity: 0; transform: translate(14px, -12px) scale(0.5); }
+  }
+  @keyframes ridgey-spark2 {
+    0%, 60%, 100% { opacity: 0; transform: translate(0,0) scale(0); }
+    57%  { opacity: 1; transform: translate(-6px, -8px) scale(1); }
+    67%  { opacity: 0; transform: translate(-10px, -16px) scale(0.5); }
+  }
+  @keyframes ridgey-work-bounce {
+    0%, 100% { transform: translateY(0); }
+    25%      { transform: translateY(-3px); }
+    50%      { transform: translateY(0); }
+    75%      { transform: translateY(-1px); }
+  }
+  @keyframes ridgey-success-jump {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    20%      { transform: translateY(-18px) rotate(-4deg); }
+    40%      { transform: translateY(-20px) rotate(4deg); }
+    60%      { transform: translateY(-8px) rotate(-1deg); }
+    80%      { transform: translateY(-2px) rotate(0deg); }
+  }
+  @keyframes ridgey-success-star {
+    0%    { opacity: 0; transform: scale(0) rotate(0deg); }
+    30%   { opacity: 1; transform: scale(1.2) rotate(180deg); }
+    70%   { opacity: 1; transform: scale(1) rotate(270deg); }
+    100%  { opacity: 0; transform: scale(0) rotate(360deg); }
+  }
+  @keyframes ridgey-success-glow {
+    0%, 100% { filter: drop-shadow(0 0 6px #ffdd44) drop-shadow(0 0 16px #ff8800); }
+    50%      { filter: drop-shadow(0 0 16px #ffff88) drop-shadow(0 0 32px #ffcc00); }
+  }
+  @keyframes ridgey-alert-shake {
+    0%, 100% { transform: translateX(0); }
+    15%      { transform: translateX(-5px) rotate(-3deg); }
+    30%      { transform: translateX(5px) rotate(3deg); }
+    45%      { transform: translateX(-3px) rotate(-1deg); }
+    60%      { transform: translateX(3px) rotate(1deg); }
+    75%      { transform: translateX(-1px); }
+  }
+  @keyframes ridgey-alert-eye-flash {
+    0%, 49%, 100% { fill: #ff4444; }
+    50%, 99%      { fill: #ffff00; }
+  }
+  @keyframes ridgey-alert-exclaim {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50%      { transform: scale(1.3); opacity: 0.8; }
+  }
+  @keyframes ridgey-sleep-droop {
+    0%, 100% { transform: rotate(4deg) translateY(2px); }
+    50%      { transform: rotate(6deg) translateY(4px); }
+  }
+  @keyframes ridgey-sleep-zzz {
+    0%   { opacity: 0; transform: translate(0px, 0px) scale(0.5); }
+    20%  { opacity: 1; transform: translate(4px, -8px) scale(0.7); }
+    80%  { opacity: 0.7; transform: translate(14px, -24px) scale(1); }
+    100% { opacity: 0; transform: translate(18px, -32px) scale(1.2); }
+  }
+  @keyframes ridgey-progress-pulse {
+    0%, 100% { opacity: 0.6; }
+    50%      { opacity: 1.0; }
+  }
+
+  .ridgey-state-idle     { animation: ridgey-idle-bob var(--idle-bob-dur,2.8s) ease-in-out infinite, ridgey-idle-glow 2.8s ease-in-out infinite; transform-origin: center bottom; }
+  .ridgey-state-thinking { animation: ridgey-think-body 1.4s ease-in-out infinite; filter: drop-shadow(0 0 8px #44aaff) drop-shadow(0 0 16px #0066ff); transform-origin: center bottom; }
+  .ridgey-state-working  { animation: ridgey-work-bounce 0.6s ease-in-out infinite; filter: drop-shadow(0 0 6px #ff6b2b) drop-shadow(0 0 16px #ff3a00); transform-origin: center bottom; }
+  .ridgey-state-success  { animation: ridgey-success-jump 0.9s ease-out infinite, ridgey-success-glow 0.6s ease-in-out infinite; transform-origin: center bottom; }
+  .ridgey-state-alert    { animation: ridgey-alert-shake 0.5s ease-in-out infinite; filter: drop-shadow(0 0 8px #ff2222) drop-shadow(0 0 20px #ff0000); transform-origin: center bottom; }
+  .ridgey-state-sleeping { animation: ridgey-sleep-droop 3.5s ease-in-out infinite; filter: drop-shadow(0 0 4px #4455aa) drop-shadow(0 0 8px #223366); transform-origin: center bottom; }
+  .ridgey-palette-nebula .ridgey-state-idle     { filter: drop-shadow(0 0 5px #8494ff) drop-shadow(0 0 14px #6367ff); }
+  .ridgey-palette-nebula .ridgey-state-thinking { filter: drop-shadow(0 0 7px #8494ff) drop-shadow(0 0 18px #6367ff); }
+  .ridgey-palette-nebula .ridgey-state-working  { filter: drop-shadow(0 0 6px #c9beff) drop-shadow(0 0 16px #8494ff); }
+  .ridgey-palette-nebula .ridgey-state-success  { filter: drop-shadow(0 0 7px #ffdbfd) drop-shadow(0 0 20px #c9beff); }
+  .ridgey-palette-nebula .ridgey-state-alert    { filter: drop-shadow(0 0 8px #ff7ac8) drop-shadow(0 0 20px #6367ff); }
+  .ridgey-palette-nebula .ridgey-state-sleeping { filter: drop-shadow(0 0 4px #c9beff) drop-shadow(0 0 10px #8494ff); }
+
+  .ridgey-eye-blink   { animation: ridgey-eye-blink 5.5s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+  .ridgey-eye-blink-2 { animation: ridgey-eye-blink-double 7.2s ease-in-out infinite; transform-origin: center; transform-box: fill-box; animation-delay: 2s; }
+  .ridgey-orbit-dot   { animation: ridgey-think-orbit 1.5s linear infinite; transform-origin: 50px 50px; }
+  .ridgey-orbit-dot-r { animation: ridgey-think-orbit-reverse 1.5s linear infinite; animation-delay: -0.75s; transform-origin: 50px 50px; }
+  .ridgey-think-dot-1 { animation: ridgey-think-pulse 1s ease-in-out infinite; }
+  .ridgey-think-dot-2 { animation: ridgey-think-pulse 1s ease-in-out infinite; animation-delay: 0.33s; }
+  .ridgey-think-dot-3 { animation: ridgey-think-pulse 1s ease-in-out infinite; animation-delay: 0.66s; }
+  .ridgey-hammer-arm  { animation: ridgey-work-hammer 0.6s ease-in-out infinite; transform-origin: 44px 36px; }
+  .ridgey-spark-1     { animation: ridgey-spark1 0.6s ease-out infinite; }
+  .ridgey-spark-2     { animation: ridgey-spark2 0.6s ease-out infinite; animation-delay: 0.05s; }
+  .ridgey-star-1      { animation: ridgey-success-star 1.2s ease-out infinite; animation-delay: 0s; }
+  .ridgey-star-2      { animation: ridgey-success-star 1.2s ease-out infinite; animation-delay: 0.3s; }
+  .ridgey-star-3      { animation: ridgey-success-star 1.2s ease-out infinite; animation-delay: 0.6s; }
+  .ridgey-alert-eye   { animation: ridgey-alert-eye-flash 0.3s steps(1) infinite; }
+  .ridgey-exclaim     { animation: ridgey-alert-exclaim 0.5s ease-in-out infinite; transform-origin: center; }
+  .ridgey-zzz-1       { animation: ridgey-sleep-zzz 2.4s ease-in-out infinite; animation-delay: 0s; }
+  .ridgey-zzz-2       { animation: ridgey-sleep-zzz 2.4s ease-in-out infinite; animation-delay: 0.8s; }
+  .ridgey-zzz-3       { animation: ridgey-sleep-zzz 2.4s ease-in-out infinite; animation-delay: 1.6s; }
+  .ridgey-progress-pulse { animation: ridgey-progress-pulse 0.8s ease-in-out infinite; }
+
+  /* ─── v2 (friendly-robot) specific animations ─── */
+  @keyframes ridgey2-antenna-sway {
+    0%, 100% { transform: rotate(-4deg); }
+    50%      { transform: rotate(4deg); }
+  }
+  @keyframes ridgey2-antenna-sleep {
+    0%, 100% { transform: rotate(18deg); }
+    50%      { transform: rotate(22deg); }
+  }
+  @keyframes ridgey2-heart-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(1); }
+    50%      { opacity: 0.85; transform: scale(1.18); }
+  }
+  @keyframes ridgey2-pupil-look {
+    0%, 38%, 100% { transform: translate(0, 0); }
+    45%, 55%      { transform: translate(1.5px, 0.5px); }
+    68%, 78%      { transform: translate(-1.5px, 0.5px); }
+  }
+  @keyframes ridgey2-blink {
+    0%, 93%, 100% { transform: scaleY(1); }
+    97%           { transform: scaleY(0.05); }
+  }
+  @keyframes ridgey2-think-glow {
+    0%, 100% { filter: drop-shadow(0 0 4px #44aaff); }
+    50%      { filter: drop-shadow(0 0 10px #88ccff); }
+  }
+
+  .ridgey2-antenna          { animation: ridgey2-antenna-sway 3.2s ease-in-out infinite; transform-origin: 50px 10px; transform-box: fill-box; }
+  .ridgey2-antenna-sleep    { animation: ridgey2-antenna-sleep 4.5s ease-in-out infinite; transform-origin: 50px 10px; transform-box: fill-box; }
+
+  /* Arm pose system — rotate around shoulder */
+  .ridgey2-arm-left  { transform-origin: 20px 50px; transform-box: view-box; }
+  .ridgey2-arm-right { transform-origin: 80px 50px; transform-box: view-box; }
+
+  /* Forearm pose system — rotate around elbow. fill-box origin = local bbox,
+     tracks the rotated parent so the elbow stays the pivot. */
+  .ridgey2-forearm-left  { transform-origin: 5px 4.5px; transform-box: fill-box; }
+  /* .ridgey2-forearm-right is defined later (thinking-specific CSS block) */
+
+  /* Idle: arms folded across chest. Both arms render AFTER the head so they
+     appear on top of the torso/chest panel. Static rotations (no oscillation). */
+  .ridgey-state-idle .ridgey2-arm-left     { transform: rotate(-59deg); }
+  .ridgey-state-idle .ridgey2-forearm-left { transform: rotate(-53deg); }
+  .ridgey-state-idle .ridgey2-arm-right    { transform: rotate(59deg); }
+  .ridgey-state-idle .ridgey2-forearm-right { transform: rotate(53deg); }
+
+  /* Idle arms outlined so they read against the orange body when rendered on top */
+  .ridgey-state-idle .ridgey2-arm-left rect,
+  .ridgey-state-idle .ridgey2-arm-left circle,
+  .ridgey-state-idle .ridgey2-arm-right rect,
+  .ridgey-state-idle .ridgey2-arm-right circle {
+    stroke: rgba(0, 0, 0, 0.45);
+    stroke-width: 0.6;
+    paint-order: stroke fill;
+  }
+
+  /* Idle: head-glance cycle — front (2s) → left (0.75s) → front (0.75s) → right (0.75s) → front (0.75s)
+     Total 5s. Uses 3/4-front poses (head-fl34 = glance left, head-fr34 = glance right). */
+  @keyframes idle-head-front {
+    0%, 19.9%  { opacity: 1; }
+    20%, 34.9% { opacity: 0; }
+    35%, 49.9% { opacity: 1; }
+    50%, 64.9% { opacity: 0; }
+    65%, 100%  { opacity: 1; }
+  }
+  @keyframes idle-head-fl34 {
+    0%, 19.9%  { opacity: 0; }
+    20%, 34.9% { opacity: 1; }
+    35%, 100%  { opacity: 0; }
+  }
+  @keyframes idle-head-fr34 {
+    0%, 49.9%  { opacity: 0; }
+    50%, 64.9% { opacity: 1; }
+    65%, 100%  { opacity: 0; }
+  }
+  .ridgey-state-idle .head-front { animation: idle-head-front 5s steps(1) infinite; }
+  .ridgey-state-idle .head-fl34  { animation: idle-head-fl34  5s steps(1) infinite; }
+  .ridgey-state-idle .head-fr34  { animation: idle-head-fr34  5s steps(1) infinite; }
+
+  @keyframes ridgey2-arm-cheer-left  {
+    0%, 100% { transform: rotate(135deg); }
+    50%      { transform: rotate(155deg); }
+  }
+  @keyframes ridgey2-arm-cheer-right {
+    0%, 100% { transform: rotate(-135deg); }
+    50%      { transform: rotate(-155deg); }
+  }
+
+  /* Success: arms up cheering, body jumps */
+  .ridgey-state-success .ridgey2-arm-left  { animation: ridgey2-arm-cheer-left 0.45s ease-in-out infinite; }
+  .ridgey-state-success .ridgey2-arm-right { animation: ridgey2-arm-cheer-right 0.45s ease-in-out infinite; }
+
+  /* Success orbital swirl stars — different radii + directions + speeds */
+  @keyframes m2-swirl-cw  { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
+  @keyframes m2-swirl-ccw { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+  @keyframes m2-star-twinkle {
+    0%, 100% { opacity: 1;   }
+    50%      { opacity: 0.55; }
+  }
+  .m2-swirl-a, .m2-swirl-b, .m2-swirl-c, .m2-swirl-d {
+    transform-origin: 50px 50px;
+    transform-box: view-box;
+  }
+  .m2-swirl-a { animation: m2-swirl-cw  2.4s linear infinite; }
+  .m2-swirl-b { animation: m2-swirl-ccw 3.2s linear infinite; }
+  .m2-swirl-c { animation: m2-swirl-cw  1.9s linear infinite; animation-delay: -0.4s; }
+  .m2-swirl-d { animation: m2-swirl-ccw 2.8s linear infinite; animation-delay: -1.1s; }
+  .m2-swirl-a text, .m2-swirl-b text, .m2-swirl-c text, .m2-swirl-d text {
+    animation: m2-star-twinkle 0.7s ease-in-out infinite;
+  }
+
+  /* Working: arms flailing OUTWARD fast, out-of-phase — tighter range stays in frame */
+  @keyframes ridgey2-arm-flail-left {
+    0%, 100% { transform: rotate(10deg); }
+    25%      { transform: rotate(60deg); }
+    50%      { transform: rotate(20deg); }
+    75%      { transform: rotate(70deg); }
+  }
+  @keyframes ridgey2-arm-flail-right {
+    0%, 100% { transform: rotate(-15deg); }
+    25%      { transform: rotate(-70deg); }
+    50%      { transform: rotate(-10deg); }
+    75%      { transform: rotate(-55deg); }
+  }
+  .ridgey-state-working .ridgey2-arm-left  { animation: ridgey2-arm-flail-left  0.32s ease-in-out infinite; }
+  .ridgey-state-working .ridgey2-arm-right { animation: ridgey2-arm-flail-right 0.28s ease-in-out infinite; }
+
+  /* Alert: arms flailing wide ABOVE head (reaching up / panicking) */
+  @keyframes ridgey2-arm-alert-left {
+    0%, 100% { transform: rotate(130deg); }
+    25%      { transform: rotate(175deg); }
+    50%      { transform: rotate(115deg); }
+    75%      { transform: rotate(165deg); }
+  }
+  @keyframes ridgey2-arm-alert-right {
+    0%, 100% { transform: rotate(-120deg); }
+    25%      { transform: rotate(-175deg); }
+    50%      { transform: rotate(-140deg); }
+    75%      { transform: rotate(-160deg); }
+  }
+  .ridgey-state-alert .ridgey2-arm-left  { animation: ridgey2-arm-alert-left  0.25s ease-in-out infinite; }
+  .ridgey-state-alert .ridgey2-arm-right { animation: ridgey2-arm-alert-right 0.28s ease-in-out infinite; }
+
+  /* Head group — pivot at the neck. Shared by thinking-tilt AND alert-spin. */
+  .ridgey2-head {
+    transform-origin: 50px 44px;
+    transform-box: view-box;
+  }
+
+  /* Thinking: articulated arm — upper rotates at shoulder, forearm bends at elbow
+     Computed via inverse kinematics: hand target ~(58, 45) just below chin.
+     Upper arm rotation = 66°, forearm local rotation = 73°.
+     Forearm uses fill-box so its pivot tracks the element through the parent's rotation.
+     Elbow (at viewBox 80, 64) sits at fill-box (4.5px, 4.5px) from the forearm's top-left. */
+  .ridgey2-forearm-right {
+    transform-origin: 5px 4.5px;
+    transform-box: fill-box;
+  }
+  @keyframes ridgey2-upper-chin {
+    0%, 100% { transform: rotate(66deg); }
+    50%      { transform: rotate(62deg); }
+  }
+  @keyframes ridgey2-forearm-chin {
+    0%, 100% { transform: rotate(73deg); }
+    50%      { transform: rotate(78deg); }
+  }
+  @keyframes ridgey2-head-tilt {
+    0%, 100% { transform: rotate(-5deg); }
+    50%      { transform: rotate(5deg); }
+  }
+  .ridgey-state-thinking .ridgey2-arm-right     { animation: ridgey2-upper-chin   2.4s ease-in-out infinite; }
+  .ridgey-state-thinking .ridgey2-forearm-right { animation: ridgey2-forearm-chin 2.4s ease-in-out infinite; }
+  .ridgey-state-thinking .ridgey2-head          { animation: ridgey2-head-tilt 3s ease-in-out infinite; }
+
+  /* Thinking arm is rendered ON TOP of head — outline so it reads clearly against orange face */
+  .ridgey-state-thinking .ridgey2-arm-right rect,
+  .ridgey-state-thinking .ridgey2-arm-right circle {
+    stroke: rgba(0, 0, 0, 0.45);
+    stroke-width: 0.6;
+    paint-order: stroke fill;
+  }
+
+  /* Alert: HEAD SPINS on shoulders (yaw) — 8-pose cycle for smoother illusion
+     front → 3/4-right → right → 3/4-back-right → back → 3/4-back-left → left → 3/4-front-left */
+  .head-right, .head-back, .head-left,
+  .head-fr34, .head-br34, .head-bl34, .head-fl34 { opacity: 0; }
+  @keyframes head-pose-0 { 0%, 12.4% { opacity: 1; } 12.5%, 100% { opacity: 0; } }
+  @keyframes head-pose-1 { 0%, 12.4% { opacity: 0; } 12.5%, 24.9% { opacity: 1; } 25%, 100% { opacity: 0; } }
+  @keyframes head-pose-2 { 0%, 24.9% { opacity: 0; } 25%, 37.4% { opacity: 1; } 37.5%, 100% { opacity: 0; } }
+  @keyframes head-pose-3 { 0%, 37.4% { opacity: 0; } 37.5%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes head-pose-4 { 0%, 49.9% { opacity: 0; } 50%, 62.4% { opacity: 1; } 62.5%, 100% { opacity: 0; } }
+  @keyframes head-pose-5 { 0%, 62.4% { opacity: 0; } 62.5%, 74.9% { opacity: 1; } 75%, 100% { opacity: 0; } }
+  @keyframes head-pose-6 { 0%, 74.9% { opacity: 0; } 75%, 87.4% { opacity: 1; } 87.5%, 100% { opacity: 0; } }
+  @keyframes head-pose-7 { 0%, 87.4% { opacity: 0; } 87.5%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+  .ridgey-state-alert .head-front { animation: head-pose-0 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-fr34  { animation: head-pose-1 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-right { animation: head-pose-2 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-br34  { animation: head-pose-3 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-back  { animation: head-pose-4 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-bl34  { animation: head-pose-5 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-left  { animation: head-pose-6 1.4s steps(1) infinite; }
+  .ridgey-state-alert .head-fl34  { animation: head-pose-7 1.4s steps(1) infinite; }
+
+  /* Streaming chest text (left-to-right scroll) */
+  @keyframes ridgey2-stream-scroll {
+    0%   { transform: translateX(-44px); }
+    100% { transform: translateX(0px); }
+  }
+  .ridgey2-stream-1 { animation: ridgey2-stream-scroll 1.8s linear infinite; }
+  .ridgey2-stream-2 { animation: ridgey2-stream-scroll 2.6s linear infinite; }
+  .ridgey2-stream-3 { animation: ridgey2-stream-scroll 1.4s linear infinite; }
+  .ridgey2-stream-4 { animation: ridgey2-stream-scroll 3.1s linear infinite; }
+
+  /* Work sparks — fly outward in various directions with staggered timings */
+  @keyframes spark-fly-ul { 0%, 85%, 100% { opacity:0; transform:translate(0,0) scale(0); } 15% { opacity:1; transform:translate(-10px,-8px) scale(1); } 70% { opacity:0; transform:translate(-18px,-18px) scale(0.3); } }
+  @keyframes spark-fly-ur { 0%, 85%, 100% { opacity:0; transform:translate(0,0) scale(0); } 15% { opacity:1; transform:translate(10px,-8px) scale(1); } 70% { opacity:0; transform:translate(18px,-18px) scale(0.3); } }
+  @keyframes spark-fly-dl { 0%, 85%, 100% { opacity:0; transform:translate(0,0) scale(0); } 15% { opacity:1; transform:translate(-9px,6px) scale(0.9); } 70% { opacity:0; transform:translate(-17px,14px) scale(0.2); } }
+  @keyframes spark-fly-dr { 0%, 85%, 100% { opacity:0; transform:translate(0,0) scale(0); } 15% { opacity:1; transform:translate(9px,6px) scale(0.9); } 70% { opacity:0; transform:translate(17px,14px) scale(0.2); } }
+  @keyframes spark-fly-up { 0%, 85%, 100% { opacity:0; transform:translate(0,0) scale(0); } 15% { opacity:1; transform:translate(0,-10px) scale(1); } 70% { opacity:0; transform:translate(0,-20px) scale(0.3); } }
+
+  .ridgey2-spark { transform-origin: center; transform-box: fill-box; }
+  .ridgey2-spark-ul { animation: spark-fly-ul 0.5s ease-out infinite; }
+  .ridgey2-spark-ur { animation: spark-fly-ur 0.55s ease-out infinite; }
+  .ridgey2-spark-dl { animation: spark-fly-dl 0.48s ease-out infinite; }
+  .ridgey2-spark-dr { animation: spark-fly-dr 0.52s ease-out infinite; }
+  .ridgey2-spark-up { animation: spark-fly-up 0.6s ease-out infinite; }
+
+  /* Static shadow (outside body group so it stays grounded during jumps) */
+  .ridgey2-shadow { transform-origin: 50px 92px; transform-box: view-box; }
+  @keyframes ridgey2-shadow-jump {
+    0%, 100% { transform: scaleX(1);   opacity: 0.35; }
+    30%      { transform: scaleX(0.65); opacity: 0.18; }
+  }
+  .ridgey2-shadow.jumping { animation: ridgey2-shadow-jump 0.9s ease-in-out infinite; }
+  .ridgey2-heart-pulse      { animation: ridgey2-heart-pulse 1.6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+  .ridgey2-pupils           { animation: ridgey2-pupil-look 7s ease-in-out infinite; }
+  .ridgey2-eyelid-container { animation: ridgey2-blink 5.8s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+
+  /* Breathing idle layer — always on, adds life */
+  .ridgey-breath {
+    animation: ridgey-breathe 3.2s ease-in-out infinite;
+    transform-origin: center 85%;
+    transform-box: fill-box;
+  }
+
+  /* Single-focus mode */
+  .focus-view { display: none; padding: 40px; align-items: center; justify-content: center; min-height: 60vh; }
+  .focus-view.on { display: flex; }
+  .grid.hidden { display: none; }
+
+  .focus-character { width: 360px; height: 360px; position: relative; }
+  .focus-character::after {
+    content: '';
+    position: absolute;
+    bottom: 15%;
+    left: 10%; right: 10%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,107,43,0.2), transparent);
+  }
+  .focus-sidebar {
+    display: flex; flex-direction: column; gap: 8px;
+    padding-left: 40px;
+  }
+  .focus-sidebar button {
+    background: rgba(40, 40, 50, 0.3);
+    border: 1px solid rgba(255,107,43,0.25);
+    color: rgba(240,208,176,0.7);
+    padding: 10px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    min-width: 140px;
+    text-align: left;
+  }
+  .focus-sidebar button:hover {
+    background: rgba(255,107,43,0.1);
+    border-color: rgba(255,107,43,0.5);
+    color: #ffaa77;
+  }
+  .focus-sidebar button.active {
+    background: rgba(255,107,43,0.18);
+    border-color: rgba(255,107,43,0.7);
+    color: #ffcc99;
+  }
+
+  /* Manual stream-control mode */
+  .stream-view {
+    display: none;
+    min-height: calc(100vh - 111px);
+    align-items: stretch;
+    background: #070914;
+  }
+  .stream-view.on { display: grid; grid-template-columns: minmax(0, 1fr) 220px; }
+  .stream-view.transparent { background: transparent; }
+  .stream-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 560px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stream-stage::after {
+    content: '';
+    position: absolute;
+    left: 18%; right: 18%; bottom: 18%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(201,190,255,0.28), transparent);
+    pointer-events: none;
+  }
+  .stream-view.transparent .stream-stage::after { display: none; }
+  .stream-character {
+    width: min(52vw, 520px);
+    height: min(52vw, 520px);
+    min-width: 260px;
+    min-height: 260px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .stream-panel {
+    border-left: 1px solid rgba(201,190,255,0.15);
+    background: rgba(8, 10, 24, 0.86);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .stream-panel h2 {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: #c9beff;
+    font-weight: 600;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .stream-panel button {
+    background: rgba(99,103,255,0.10);
+    border: 1px solid rgba(132,148,255,0.28);
+    color: rgba(255,255,255,0.78);
+    padding: 10px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .stream-panel button:hover,
+  .stream-panel button.active {
+    background: rgba(213,82,163,0.18);
+    border-color: rgba(255,112,191,0.72);
+    color: #ffdbfd;
+  }
+  .stream-panel label {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: rgba(255,255,255,0.52);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .stream-key {
+    color: rgba(201,190,255,0.55);
+    font-size: 10px;
+    margin-left: auto;
+  }
+  @media (max-width: 760px) {
+    .stream-view.on { grid-template-columns: 1fr; }
+    .stream-panel { border-left: 0; border-top: 1px solid rgba(201,190,255,0.15); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>RIDGEY — MULTI-STATE PLAYGROUND</h1>
+    <div class="sub">all 6 states • consistency audit • animation refinement</div>
+  </div>
+  <div class="sub">v0.2 · friendly-robot pass</div>
+</header>
+
+<div class="controls">
+  <label>Version
+    <select id="version">
+      <option value="v3" selected>v3 - nebula</option>
+      <option value="v2">v2 - friendly</option>
+      <option value="v1">v1 — original</option>
+    </select>
+  </label>
+  <label>View
+    <select id="view-mode">
+      <option value="grid">Grid (all states)</option>
+      <option value="focus">Focus (one at a time)</option>
+      <option value="stream">Stream control</option>
+    </select>
+  </label>
+  <label>Size
+    <input type="range" id="size" min="120" max="320" value="180" />
+  </label>
+  <label>Anim speed
+    <input type="range" id="speed" min="25" max="200" value="100" />
+  </label>
+  <label><input type="checkbox" id="silhouette" /> Silhouette</label>
+  <label><input type="checkbox" id="checker" /> Checker BG</label>
+  <label><input type="checkbox" id="breathing" checked /> Breathing</label>
+  <span class="hint">hover a cell to watch it closer · click to open in focus mode</span>
+</div>
+
+<!-- GRID VIEW -->
+<div class="grid" id="grid"></div>
+
+
+<!-- STREAM CONTROL VIEW -->
+<div class="stream-view" id="stream">
+  <div class="stream-stage">
+    <div class="stream-character" id="stream-char"></div>
+  </div>
+  <div class="stream-panel" id="stream-controls">
+    <h2>Manual Control</h2>
+    <div id="stream-buttons"></div>
+    <label><input type="checkbox" id="stream-transparent" /> Transparent stage</label>
+  </div>
+</div>
+<!-- FOCUS VIEW -->
+<div class="focus-view" id="focus">
+  <div class="focus-character" id="focus-char"></div>
+  <div class="focus-sidebar" id="focus-controls"></div>
+</div>
+
+<script>
+const STATES = ['idle', 'thinking', 'working', 'success', 'alert', 'sleeping'];
+const STREAM_KEYS = ['1', '2', '3', '4', '5', '6'];
+const STATE_NOTES = {
+  idle:     'baseline · eye blink · glow pulse',
+  thinking: 'body rock · orbit dots · chest dots',
+  working:  'hammer arm · sparks · bounce',
+  success:  'jump · stars · glow burst',
+  alert:    'shake · red eyes · exclaim',
+  sleeping: 'droop · closed eyes · zzz',
+};
+
+/**
+ * Dispatch to the selected Ridgey version.
+ */
+function ridgeySVG(state, opts = {}) {
+  const version = opts.version || 'v3';
+  return version === 'v3' ? ridgeySVG_v2(state, { ...opts, palette: 'nebula' })
+       : version === 'v2' ? ridgeySVG_v2(state, opts)
+       : ridgeySVG_v1(state, opts);
+}
+
+/**
+ * Ridgey v1 — original boxy forge-worker (from mandrelv2)
+ */
+function ridgeySVG_v1(state, opts = {}) {
+  const breathe = opts.breathing !== false;
+  const bodyClass = `ridgey-state-${state}` + (breathe ? ' ridgey-breath' : '');
+
+  const eyesClass = 'ridgey-eye-blink' + (state === 'idle' ? ' ridgey-eye-blink-2' : '');
+  const eyeColor = state === 'thinking' ? '#44aaff'
+                 : state === 'success'  ? '#ffdd44'
+                 : '#ff6b2b';
+
+  return `
+<svg viewBox="0 0 100 100" width="100%" height="100%" style="overflow: visible;">
+
+  ${state === 'thinking' ? `
+    <circle class="ridgey-orbit-dot" cx="50" cy="22" r="4" fill="#44aaff" opacity="0.9"/>
+    <circle class="ridgey-orbit-dot-r" cx="50" cy="22" r="3" fill="#88ccff" opacity="0.7"/>
+    <ellipse cx="50" cy="22" rx="28" ry="10" fill="none" stroke="#44aaff" stroke-width="0.5" opacity="0.3"/>
+  ` : ''}
+
+  ${state === 'success' ? `
+    <text class="ridgey-star-1" x="18" y="22" font-size="14" text-anchor="middle">⭐</text>
+    <text class="ridgey-star-2" x="82" y="18" font-size="10" text-anchor="middle">✦</text>
+    <text class="ridgey-star-3" x="72" y="30" font-size="12" text-anchor="middle">★</text>
+  ` : ''}
+
+  ${state === 'alert' ? `
+    <text class="ridgey-exclaim" x="72" y="20" font-size="20" text-anchor="middle" fill="#ff4444">!</text>
+  ` : ''}
+
+  ${state === 'sleeping' ? `
+    <text class="ridgey-zzz-1" x="68" y="28" font-size="10" fill="#8899cc" opacity="0">z</text>
+    <text class="ridgey-zzz-2" x="68" y="28" font-size="13" fill="#6677bb" opacity="0">Z</text>
+    <text class="ridgey-zzz-3" x="68" y="28" font-size="16" fill="#445599" opacity="0">Z</text>
+  ` : ''}
+
+  <g class="${bodyClass}">
+    <ellipse cx="50" cy="96" rx="22" ry="4" fill="#000" opacity="0.3"/>
+    <rect x="32" y="38" width="36" height="46" rx="6" fill="url(#ridgeyBodyGrad)"/>
+    <rect x="28" y="34" width="44" height="12" rx="5" fill="url(#ridgeyCollarGrad)"/>
+    <rect x="30" y="35" width="20" height="3" rx="2" fill="rgba(255,255,255,0.25)"/>
+    <rect x="34" y="80" width="10" height="8" rx="3" fill="#c44d1a"/>
+    <rect x="56" y="80" width="10" height="8" rx="3" fill="#c44d1a"/>
+    <rect x="30" y="60" width="40" height="5" rx="2" fill="#b84400" opacity="0.7"/>
+    <rect x="30" y="61" width="40" height="1.5" rx="1" fill="rgba(255,180,80,0.4)"/>
+    <rect x="37" y="44" width="26" height="14" rx="3" fill="rgba(0,0,0,0.2)"/>
+    <rect x="39" y="46" width="22" height="10" rx="2" fill="url(#ridgeyScreenGrad)"/>
+    <rect x="39" y="47" width="22" height="1" fill="rgba(0,255,180,0.2)"/>
+    <rect x="39" y="49" width="22" height="1" fill="rgba(0,255,180,0.2)"/>
+    <rect x="39" y="51" width="22" height="1" fill="rgba(0,255,180,0.2)"/>
+    <rect x="39" y="53" width="22" height="1" fill="rgba(0,255,180,0.2)"/>
+    <rect x="30" y="12" width="40" height="28" rx="8" fill="url(#ridgeyHeadGrad)"/>
+    <rect x="32" y="13" width="16" height="5" rx="3" fill="rgba(255,255,255,0.2)"/>
+
+    <g class="${eyesClass}">
+      ${state === 'alert' ? `
+        <rect class="ridgey-alert-eye" x="36" y="21" width="10" height="10" rx="2" fill="#ff4444"/>
+        <rect class="ridgey-alert-eye" x="54" y="21" width="10" height="10" rx="2" fill="#ff4444"/>
+      ` : state === 'sleeping' ? `
+        <line x1="35" y1="26" x2="47" y2="26" stroke="#aac" stroke-width="3" stroke-linecap="round"/>
+        <line x1="53" y1="26" x2="65" y2="26" stroke="#aac" stroke-width="3" stroke-linecap="round"/>
+      ` : `
+        <rect x="36" y="21" width="10" height="10" rx="2" fill="${eyeColor}"/>
+        <rect x="54" y="21" width="10" height="10" rx="2" fill="${eyeColor}"/>
+        <rect x="39" y="24" width="4" height="4" rx="1" fill="rgba(0,0,0,0.7)"/>
+        <rect x="57" y="24" width="4" height="4" rx="1" fill="rgba(0,0,0,0.7)"/>
+      `}
+    </g>
+
+    ${state === 'success'  ? `<path d="M 38 36 Q 50 42 62 36" fill="none" stroke="#ffdd44" stroke-width="2.5" stroke-linecap="round"/>` : ''}
+    ${state === 'alert'    ? `<path d="M 38 38 Q 50 34 62 38" fill="none" stroke="#ff4444" stroke-width="2.5" stroke-linecap="round"/>` : ''}
+    ${state === 'sleeping' ? `<path d="M 40 36 Q 50 38 60 36" fill="none" stroke="#8899cc" stroke-width="2" stroke-linecap="round"/>` : ''}
+    ${state === 'working'  ? `<path d="M 40 35 L 60 35" fill="none" stroke="#ff6b2b" stroke-width="2.5" stroke-linecap="round"/>` : ''}
+    ${(state === 'idle' || state === 'thinking') ? `<path d="M 40 36 Q 50 39 60 36" fill="none" stroke="#ff8855" stroke-width="2"  stroke-linecap="round"/>` : ''}
+
+    ${state !== 'working' ? `<rect x="18" y="42" width="14" height="8" rx="4" fill="#cc5522"/>` : ''}
+    ${state === 'working' ? `
+      <g class="ridgey-hammer-arm">
+        <rect x="60" y="36" width="20" height="6" rx="3" fill="#cc5522"/>
+        <rect x="76" y="28" width="12" height="16" rx="3" fill="#888"/>
+        <rect x="76" y="29" width="12" height="4" rx="2" fill="#aaa"/>
+        <circle class="ridgey-spark-1" cx="74" cy="60" r="2.5" fill="#ffcc00"/>
+        <circle class="ridgey-spark-2" cx="74" cy="60" r="2" fill="#ff6600"/>
+      </g>
+    ` : `<rect x="68" y="42" width="14" height="8" rx="4" fill="#cc5522"/>`}
+
+    ${state === 'thinking' ? `
+      <circle class="ridgey-think-dot-1" cx="44" cy="51" r="3" fill="#44aaff"/>
+      <circle class="ridgey-think-dot-2" cx="50" cy="51" r="3" fill="#44aaff"/>
+      <circle class="ridgey-think-dot-3" cx="56" cy="51" r="3" fill="#44aaff"/>
+    ` : ''}
+    ${state === 'working' ? `
+      <rect class="ridgey-progress-pulse" x="39" y="48" width="22" height="4" rx="2" fill="#ff6b2b" opacity="0.8"/>
+    ` : ''}
+    ${state === 'success' ? `
+      <path d="M 42 51 L 47 56 L 58 46" fill="none" stroke="#ffdd44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    ` : ''}
+  </g>
+
+  <defs>
+    <linearGradient id="ridgeyBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#e86030"/>
+      <stop offset="50%"  stop-color="#c04820"/>
+      <stop offset="100%" stop-color="#8b2f0a"/>
+    </linearGradient>
+    <linearGradient id="ridgeyCollarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#f07040"/>
+      <stop offset="100%" stop-color="#a03010"/>
+    </linearGradient>
+    <linearGradient id="ridgeyHeadGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#d85528"/>
+      <stop offset="100%" stop-color="#8b2f0a"/>
+    </linearGradient>
+    <radialGradient id="ridgeyScreenGrad" cx="30%" cy="30%">
+      <stop offset="0%"   stop-color="#113322"/>
+      <stop offset="100%" stop-color="#001a0d"/>
+    </radialGradient>
+  </defs>
+</svg>`;
+}
+
+/**
+ * Ridgey v2 — friendly-robot redesign
+ * Chunky proportions, round head, antenna, visor face, big eyes w/ pupils,
+ * cylindrical arms with shoulder balls + elbow joints + round hands,
+ * planted big feet. Same silhouette across ALL states — state info lives
+ * on the chest screen + face + particles, never reshapes the body.
+ */
+let _ridgeyIdCounter = 0;
+function ridgeySVG_v2(state, opts = {}) {
+  const isNebula = opts.palette === 'nebula';
+  const uid = ++_ridgeyIdCounter;
+  const clipId = `m2-screen-clip-${uid}`;
+  const breathe = opts.breathing !== false;
+  const bodyClass = `ridgey-state-${state}` + (breathe ? ' ridgey-breath' : '');
+
+  // Arms — articulated: outer group rotates around shoulder,
+  // inner forearm group rotates around elbow. For states that just need
+  // rigid-arm motion (alert/success/working), only the outer rotates and
+  // the forearm follows along. For thinking + idle, BOTH rotate so elbow bends.
+  const leftArmSVG = `
+    <g class="ridgey2-arm-left">
+      <rect x="14" y="50" width="12" height="14" rx="6" fill="url(#m2-bodyGrad)"/>
+      <circle cx="20" cy="50" r="5.5" fill="url(#m2-armJointGrad)"/>
+      <g class="ridgey2-forearm-left">
+        <circle cx="20" cy="64" r="4.5" fill="url(#m2-armJointGrad)"/>
+        <rect x="15.5" y="64" width="9" height="12" rx="4.5" fill="url(#m2-bodyGrad)"/>
+        <circle cx="20" cy="78" r="5" fill="url(#m2-handGrad)"/>
+        <circle cx="20" cy="78" r="2" fill="rgba(0,0,0,0.2)"/>
+      </g>
+    </g>
+  `;
+  const rightArmSVG = `
+    <g class="ridgey2-arm-right">
+      <rect x="74" y="50" width="12" height="14" rx="6" fill="url(#m2-bodyGrad)"/>
+      <circle cx="80" cy="50" r="5.5" fill="url(#m2-armJointGrad)"/>
+      <g class="ridgey2-forearm-right">
+        <circle cx="80" cy="64" r="4.5" fill="url(#m2-armJointGrad)"/>
+        <rect x="75.5" y="64" width="9" height="12" rx="4.5" fill="url(#m2-bodyGrad)"/>
+        <circle cx="80" cy="78" r="5" fill="url(#m2-handGrad)"/>
+        <circle cx="80" cy="78" r="2" fill="rgba(0,0,0,0.2)"/>
+      </g>
+    </g>
+  `;
+
+  // Antenna droops when sleeping, otherwise subtle sway
+  const antennaClass = state === 'sleeping' ? 'ridgey2-antenna-sleep' : 'ridgey2-antenna';
+
+  // Eye colors per state
+  const pupilColor = state === 'thinking' ? '#2288dd'
+                   : state === 'success'  ? '#cc8800'
+                   : state === 'working'  ? '#cc3300'
+                   : '#331100';
+  const eyeGlowColor = state === 'thinking' ? '#44aaff'
+                     : state === 'success'  ? '#ffdd44'
+                     : null;
+
+  let svg = `
+<svg viewBox="0 0 100 100" width="100%" height="100%" style="overflow: visible;"${isNebula ? ' class="ridgey-palette-nebula"' : ''}>
+
+  ${state === 'thinking' ? `
+    <circle class="ridgey-orbit-dot" cx="50" cy="10" r="3" fill="#44aaff" opacity="0.9"/>
+    <circle class="ridgey-orbit-dot-r" cx="50" cy="10" r="2.5" fill="#88ccff" opacity="0.7"/>
+    <ellipse cx="50" cy="10" rx="26" ry="8" fill="none" stroke="#44aaff" stroke-width="0.5" opacity="0.3"/>
+  ` : ''}
+
+  ${state === 'success' ? `
+    <!-- Orbital swirl stars — sweep around character in circles -->
+    <g class="m2-swirl-a"><text x="50" y="8"  font-size="8"  text-anchor="middle" fill="#ffdd44">★</text></g>
+    <g class="m2-swirl-b"><text x="50" y="5"  font-size="7"  text-anchor="middle" fill="#ffee88">✦</text></g>
+    <g class="m2-swirl-c"><text x="50" y="10" font-size="9"  text-anchor="middle" fill="#ff9933">✨</text></g>
+    <g class="m2-swirl-d"><text x="50" y="3"  font-size="6"  text-anchor="middle" fill="#ffbb33">★</text></g>
+
+    <!-- Pop-burst stars (original) stay for that extra punch -->
+    <text class="ridgey-star-1" x="16" y="14" font-size="14" text-anchor="middle">⭐</text>
+    <text class="ridgey-star-2" x="84" y="10" font-size="10" text-anchor="middle" fill="#ffee88">✦</text>
+    <text class="ridgey-star-3" x="78" y="22" font-size="12" text-anchor="middle" fill="#ffdd44">★</text>
+  ` : ''}
+
+  ${state === 'alert' ? `
+    <text class="ridgey-exclaim" x="82" y="14" font-size="18" text-anchor="middle" fill="#ff4444" font-weight="bold">!</text>
+  ` : ''}
+
+  ${state === 'sleeping' ? `
+    <text class="ridgey-zzz-1" x="70" y="18" font-size="9" fill="#8899cc" opacity="0">z</text>
+    <text class="ridgey-zzz-2" x="70" y="18" font-size="12" fill="#6677bb" opacity="0">Z</text>
+    <text class="ridgey-zzz-3" x="70" y="18" font-size="15" fill="#445599" opacity="0">Z</text>
+  ` : ''}
+
+  <!-- Static shadow (outside body group — stays grounded during jump) -->
+  <ellipse class="ridgey2-shadow${state === 'success' ? ' jumping' : ''}" cx="50" cy="92" rx="28" ry="2.5" fill="#000" opacity="0.35"/>
+
+  <g class="${bodyClass}">
+    <!-- Feet (drawn behind torso) -->
+    <rect x="28" y="82" width="18" height="8" rx="3" fill="url(#m2-footGrad)"/>
+    <rect x="54" y="82" width="18" height="8" rx="3" fill="url(#m2-footGrad)"/>
+    <rect x="29" y="82.5" width="6" height="1.2" rx="0.5" fill="rgba(255,255,255,0.15)"/>
+    <rect x="55" y="82.5" width="6" height="1.2" rx="0.5" fill="rgba(255,255,255,0.15)"/>
+
+    <!-- Arms (default position, drawn BEFORE torso — torso overlaps arms)
+         Skipped for states that need arms on TOP of body (idle=folded, thinking=chin) -->
+    ${state !== 'idle' ? leftArmSVG : ''}
+    ${(state !== 'idle' && state !== 'thinking') ? rightArmSVG : ''}
+
+    <!-- Torso -->
+    <rect x="20" y="42" width="60" height="40" rx="8" fill="url(#m2-bodyGrad)"/>
+    <!-- Torso top highlight -->
+    <rect x="24" y="44" width="20" height="3" rx="1.5" fill="rgba(255,255,255,0.18)"/>
+
+    <!-- Chest panel (large central display — where state info lives) -->
+    <rect x="28" y="48" width="44" height="28" rx="4" fill="rgba(0,0,0,0.28)"/>
+    <rect x="30" y="50" width="40" height="24" rx="3" fill="url(#m2-screenGrad)"/>
+    <!-- Scanlines -->
+    <rect x="30" y="53" width="40" height="0.5" fill="rgba(0,255,180,0.18)"/>
+    <rect x="30" y="56" width="40" height="0.5" fill="rgba(0,255,180,0.14)"/>
+    <rect x="30" y="59" width="40" height="0.5" fill="rgba(0,255,180,0.18)"/>
+    <rect x="30" y="62" width="40" height="0.5" fill="rgba(0,255,180,0.12)"/>
+    <rect x="30" y="65" width="40" height="0.5" fill="rgba(0,255,180,0.16)"/>
+    <rect x="30" y="68" width="40" height="0.5" fill="rgba(0,255,180,0.14)"/>
+    <rect x="30" y="71" width="40" height="0.5" fill="rgba(0,255,180,0.18)"/>
+
+    <!-- Chest screen content per state -->
+    ${state === 'idle' ? `
+      <circle class="ridgey2-heart-pulse" cx="50" cy="62" r="4" fill="#ff6b2b" opacity="0.55"/>
+    ` : ''}
+    ${state === 'thinking' ? `
+      <circle class="ridgey-think-dot-1" cx="42" cy="62" r="2.8" fill="#831C91"/>
+      <circle class="ridgey-think-dot-2" cx="50" cy="62" r="2.8" fill="#D552A3"/>
+      <circle class="ridgey-think-dot-3" cx="58" cy="62" r="2.8" fill="#FF70BF"/>
+    ` : ''}
+    ${state === 'working' ? `
+      <g clip-path="url(#${clipId})">
+        <text class="ridgey2-stream-1" x="30" y="57" font-size="3.2" font-family="monospace" fill="#33ffaa" opacity="0.95">0xA3 0xFF 0x12 0x7C 0xE9 0x04 0xB7 0xF2 0x18 0xCC 0xA3 0xFF 0x12 0x7C 0xE9 0x04 0xB7 0xF2</text>
+        <text class="ridgey2-stream-2" x="30" y="62" font-size="2.8" font-family="monospace" fill="#00ccaa" opacity="0.7">10110010 01101110 11011001 00110101 10110010 01101110 11011001 00110101 10110010</text>
+        <text class="ridgey2-stream-3" x="30" y="67" font-size="3" font-family="monospace" fill="#ffaa33" opacity="0.85">LOAD STOR CALC PUSH POP MULT DIV JMP LOAD STOR CALC PUSH POP MULT</text>
+        <text class="ridgey2-stream-4" x="30" y="72" font-size="2.8" font-family="monospace" fill="#00ee88" opacity="0.55">7F A3 12 E9 04 B7 F2 18 CC 6A 3F 91 2B 7F A3 12 E9 04 B7 F2 18 CC 6A 3F</text>
+      </g>
+    ` : ''}
+    ${state === 'success' ? `
+      <path d="M 40 62 L 47 68 L 60 55" fill="none" stroke="#ffdd44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    ` : ''}
+    ${state === 'alert' ? `
+      <text x="50" y="69" font-size="20" text-anchor="middle" fill="#ff4444" font-weight="bold" font-family="monospace">!</text>
+    ` : ''}
+    ${state === 'sleeping' ? `
+      <text x="42" y="65" font-size="8" fill="#4a5a88" font-family="monospace" opacity="0.5">z</text>
+      <text x="50" y="65" font-size="10" fill="#4a5a88" font-family="monospace" opacity="0.5">z</text>
+      <text x="58" y="65" font-size="12" fill="#4a5a88" font-family="monospace" opacity="0.5">z</text>
+    ` : ''}
+
+    <!-- Head group — wraps antenna + 4 pose variants. Antenna stays fixed; poses swap for yaw illusion. -->
+    <g class="ridgey2-head">
+      <!-- Antenna (stays above all poses — symmetric, reads same from any angle) -->
+      <g class="${antennaClass}">
+        <line x1="50" y1="10" x2="50" y2="5" stroke="#8b2f0a" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="50" cy="4" r="2" fill="url(#m2-antennaBall)"/>
+      </g>
+
+      <!-- FRONT pose — default, always visible in non-alert states -->
+      <g class="head-front">
+      <!-- Head -->
+      <rect x="26" y="10" width="48" height="34" rx="12" fill="url(#m2-headGrad)"/>
+      <!-- Head top highlight -->
+      <rect x="30" y="12" width="20" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+
+      <!-- Visor / face plate (inset dark area) -->
+      <rect x="30" y="18" width="40" height="22" rx="4" fill="url(#m2-visorGrad)"/>
+      <!-- Visor top reflection -->
+      <rect x="32" y="19" width="36" height="2" rx="1" fill="rgba(255,255,255,0.06)"/>
+
+    <!-- Eyes -->
+    <g class="ridgey2-eyelid-container">
+      ${state === 'alert' ? `
+        <circle class="ridgey-alert-eye" cx="40" cy="27" r="5" fill="#ff4444"/>
+        <circle class="ridgey-alert-eye" cx="60" cy="27" r="5" fill="#ff4444"/>
+        <circle cx="41" cy="26" r="1.5" fill="rgba(255,255,255,0.6)"/>
+        <circle cx="61" cy="26" r="1.5" fill="rgba(255,255,255,0.6)"/>
+      ` : state === 'sleeping' ? `
+        <path d="M 35 28 Q 40 25 45 28" fill="none" stroke="#aabbcc" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M 55 28 Q 60 25 65 28" fill="none" stroke="#aabbcc" stroke-width="2.5" stroke-linecap="round"/>
+      ` : `
+        ${eyeGlowColor ? `
+          <circle cx="40" cy="27" r="6" fill="${eyeGlowColor}" opacity="0.35"/>
+          <circle cx="60" cy="27" r="6" fill="${eyeGlowColor}" opacity="0.35"/>
+        ` : ''}
+        <circle cx="40" cy="27" r="5" fill="#fff"/>
+        <circle cx="60" cy="27" r="5" fill="#fff"/>
+        <g class="ridgey2-pupils">
+          <circle cx="40" cy="27" r="2.5" fill="${pupilColor}"/>
+          <circle cx="60" cy="27" r="2.5" fill="${pupilColor}"/>
+          <circle cx="40.8" cy="26.2" r="0.8" fill="rgba(255,255,255,0.7)"/>
+          <circle cx="60.8" cy="26.2" r="0.8" fill="rgba(255,255,255,0.7)"/>
+        </g>
+      `}
+    </g>
+
+    <!-- Mouth -->
+    ${state === 'success'  ? `<path d="M 40 34 Q 50 45 60 34 Q 50 38 40 34 Z" fill="#2a0800" stroke="#ffbb44" stroke-width="1.2" stroke-linejoin="round"/>` : ''}
+    ${state === 'alert'    ? `<path d="M 42 37 Q 50 33 58 37" fill="none" stroke="#ff4444" stroke-width="2" stroke-linecap="round"/>` : ''}
+    ${state === 'sleeping' ? `<path d="M 44 35 Q 50 37 56 35" fill="none" stroke="#8899cc" stroke-width="1.5" stroke-linecap="round"/>` : ''}
+    ${state === 'working'  ? `<path d="M 43 35 L 57 35" fill="none" stroke="#ff6b2b" stroke-width="2" stroke-linecap="round"/>` : ''}
+    ${(state === 'idle' || state === 'thinking') ? `<path d="M 42 34 Q 50 38 58 34" fill="none" stroke="#ff8855" stroke-width="1.8" stroke-linecap="round"/>` : ''}
+      </g><!-- /head-front -->
+
+      ${(state === 'alert' || state === 'idle') ? `
+        <!-- 3/4 FRONT-RIGHT (45°) — shared between alert-spin and idle-glance -->
+        <g class="head-fr34">
+          <rect x="28" y="10" width="44" height="34" rx="11" fill="url(#m2-headGrad)"/>
+          <rect x="32" y="12" width="16" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+          <rect x="33" y="18" width="36" height="22" rx="4" fill="url(#m2-visorGrad)"/>
+          <rect x="35" y="19" width="32" height="2" rx="1" fill="rgba(255,255,255,0.06)"/>
+          ${state === 'alert' ? `
+            <circle class="ridgey-alert-eye" cx="46" cy="27" r="4.2" fill="#ff4444"/>
+            <circle class="ridgey-alert-eye" cx="60" cy="27" r="4.2" fill="#ff4444"/>
+            <circle cx="47" cy="26" r="1.2" fill="rgba(255,255,255,0.6)"/>
+            <circle cx="61" cy="26" r="1.2" fill="rgba(255,255,255,0.6)"/>
+            <!-- Frown mouth, shifted toward near side -->
+            <path d="M 44 37 Q 52 33 60 37" fill="none" stroke="#ff4444" stroke-width="2" stroke-linecap="round"/>
+          ` : `
+            <circle cx="46" cy="27" r="4.2" fill="#fff"/>
+            <circle cx="60" cy="27" r="4.2" fill="#fff"/>
+            <circle cx="46" cy="27" r="1.8" fill="#331100"/>
+            <circle cx="60" cy="27" r="1.8" fill="#331100"/>
+            <!-- Smile mouth, shifted toward near side -->
+            <path d="M 44 34 Q 52 38 60 34" fill="none" stroke="#ff8855" stroke-width="1.8" stroke-linecap="round"/>
+          `}
+        </g>
+
+        <!-- 3/4 FRONT-LEFT (315°) — shared between alert-spin and idle-glance -->
+        <g class="head-fl34">
+          <rect x="28" y="10" width="44" height="34" rx="11" fill="url(#m2-headGrad)"/>
+          <rect x="52" y="12" width="16" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+          <rect x="31" y="18" width="36" height="22" rx="4" fill="url(#m2-visorGrad)"/>
+          <rect x="33" y="19" width="32" height="2" rx="1" fill="rgba(255,255,255,0.06)"/>
+          ${state === 'alert' ? `
+            <circle class="ridgey-alert-eye" cx="40" cy="27" r="4.2" fill="#ff4444"/>
+            <circle class="ridgey-alert-eye" cx="54" cy="27" r="4.2" fill="#ff4444"/>
+            <circle cx="41" cy="26" r="1.2" fill="rgba(255,255,255,0.6)"/>
+            <circle cx="55" cy="26" r="1.2" fill="rgba(255,255,255,0.6)"/>
+            <!-- Frown mouth, shifted toward near side (viewer's left) -->
+            <path d="M 40 37 Q 48 33 56 37" fill="none" stroke="#ff4444" stroke-width="2" stroke-linecap="round"/>
+          ` : `
+            <circle cx="40" cy="27" r="4.2" fill="#fff"/>
+            <circle cx="54" cy="27" r="4.2" fill="#fff"/>
+            <circle cx="40" cy="27" r="1.8" fill="#331100"/>
+            <circle cx="54" cy="27" r="1.8" fill="#331100"/>
+            <!-- Smile mouth, shifted toward near side (viewer's left) -->
+            <path d="M 40 34 Q 48 38 56 34" fill="none" stroke="#ff8855" stroke-width="1.8" stroke-linecap="round"/>
+          `}
+        </g>
+      ` : ''}
+
+      ${state === 'alert' ? `
+        <!-- RIGHT PROFILE (90°) — narrow, one eye, back-of-head on left -->
+        <g class="head-right">
+          <rect x="37" y="10" width="26" height="34" rx="10" fill="url(#m2-headGrad)"/>
+          <rect x="39" y="12" width="8" height="3" rx="1.5" fill="rgba(255,255,255,0.22)"/>
+          <rect x="55" y="18" width="8" height="22" rx="2" fill="url(#m2-visorGrad)"/>
+          <circle class="ridgey-alert-eye" cx="59" cy="27" r="3.5" fill="#ff4444"/>
+          <circle cx="60" cy="26" r="1" fill="rgba(255,255,255,0.6)"/>
+          <circle cx="40" cy="25" r="2.5" fill="#9b3810" opacity="0.6"/>
+          <line x1="37" y1="30" x2="43" y2="30" stroke="#6e2305" stroke-width="0.8" opacity="0.5"/>
+        </g>
+
+        <!-- 3/4 BACK-RIGHT (135°) — mostly back, visor slice peeks on right edge -->
+        <g class="head-br34">
+          <rect x="30" y="10" width="40" height="34" rx="10" fill="url(#m2-headGrad)"/>
+          <rect x="32" y="12" width="14" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+          <rect x="32" y="20" width="25" height="16" rx="3" fill="rgba(0,0,0,0.25)"/>
+          <rect x="34" y="22" width="21" height="12" rx="2" fill="rgba(139,47,10,0.7)"/>
+          <rect x="62" y="18" width="7" height="22" rx="2" fill="url(#m2-visorGrad)"/>
+          <circle cx="42" cy="28" r="0.8" fill="rgba(0,0,0,0.5)"/>
+        </g>
+
+        <!-- BACK (180°) — full silhouette, no face, back panel -->
+        <g class="head-back">
+          <rect x="26" y="10" width="48" height="34" rx="12" fill="url(#m2-headGrad)"/>
+          <rect x="30" y="12" width="20" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+          <rect x="36" y="20" width="28" height="16" rx="3" fill="rgba(0,0,0,0.28)"/>
+          <rect x="38" y="22" width="24" height="12" rx="2" fill="rgba(139,47,10,0.7)"/>
+          <line x1="50" y1="22" x2="50" y2="34" stroke="rgba(0,0,0,0.4)" stroke-width="0.5"/>
+          <circle cx="42" cy="28" r="1" fill="rgba(0,0,0,0.5)"/>
+          <circle cx="58" cy="28" r="1" fill="rgba(0,0,0,0.5)"/>
+        </g>
+
+        <!-- 3/4 BACK-LEFT (225°) — mirror of BR34 -->
+        <g class="head-bl34">
+          <rect x="30" y="10" width="40" height="34" rx="10" fill="url(#m2-headGrad)"/>
+          <rect x="54" y="12" width="14" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+          <rect x="43" y="20" width="25" height="16" rx="3" fill="rgba(0,0,0,0.25)"/>
+          <rect x="45" y="22" width="21" height="12" rx="2" fill="rgba(139,47,10,0.7)"/>
+          <rect x="31" y="18" width="7" height="22" rx="2" fill="url(#m2-visorGrad)"/>
+          <circle cx="58" cy="28" r="0.8" fill="rgba(0,0,0,0.5)"/>
+        </g>
+
+        <!-- LEFT PROFILE (270°) — mirror of right -->
+        <g class="head-left">
+          <rect x="37" y="10" width="26" height="34" rx="10" fill="url(#m2-headGrad)"/>
+          <rect x="53" y="12" width="8" height="3" rx="1.5" fill="rgba(255,255,255,0.22)"/>
+          <rect x="37" y="18" width="8" height="22" rx="2" fill="url(#m2-visorGrad)"/>
+          <circle class="ridgey-alert-eye" cx="41" cy="27" r="3.5" fill="#ff4444"/>
+          <circle cx="40" cy="26" r="1" fill="rgba(255,255,255,0.6)"/>
+          <circle cx="60" cy="25" r="2.5" fill="#9b3810" opacity="0.6"/>
+          <line x1="57" y1="30" x2="63" y2="30" stroke="#6e2305" stroke-width="0.8" opacity="0.5"/>
+        </g>
+      ` : ''}
+    </g>
+
+    ${state === 'idle' ? `
+      <!-- IDLE: both arms folded across chest — drawn after head so they appear on top of torso.
+           Right drawn first, then left on top (so left forearm reads as "in front") -->
+      ${rightArmSVG}
+      ${leftArmSVG}
+    ` : ''}
+    ${state === 'thinking' ? `
+      <!-- THINKING: right arm rendered HERE (on top of head) so bent-elbow hand at chin is visible -->
+      ${rightArmSVG}
+    ` : ''}
+  </g>
+
+  <!-- Working sparks — flying off both shoulders in multiple directions -->
+  ${state === 'working' ? `
+    <!-- Left shoulder sparks -->
+    <circle class="ridgey2-spark ridgey2-spark-ul" cx="20" cy="50" r="1.4" fill="#ffdd44"/>
+    <circle class="ridgey2-spark ridgey2-spark-ur" cx="20" cy="50" r="1.3" fill="#ffaa22" style="animation-delay: 0.12s"/>
+    <circle class="ridgey2-spark ridgey2-spark-dl" cx="20" cy="52" r="1.2" fill="#ffee66" style="animation-delay: 0.22s"/>
+    <circle class="ridgey2-spark ridgey2-spark-up" cx="20" cy="48" r="1.3" fill="#ff9922" style="animation-delay: 0.08s"/>
+
+    <!-- Right shoulder sparks -->
+    <circle class="ridgey2-spark ridgey2-spark-ur" cx="80" cy="50" r="1.4" fill="#ffdd44" style="animation-delay: 0.15s"/>
+    <circle class="ridgey2-spark ridgey2-spark-ul" cx="80" cy="50" r="1.3" fill="#ffaa22" style="animation-delay: 0.3s"/>
+    <circle class="ridgey2-spark ridgey2-spark-dr" cx="80" cy="52" r="1.2" fill="#ffee66" style="animation-delay: 0.18s"/>
+    <circle class="ridgey2-spark ridgey2-spark-up" cx="80" cy="48" r="1.3" fill="#ff9922" style="animation-delay: 0.33s"/>
+
+    <!-- Secondary sparks flying off mid-arm (stay on body, not tied to the moving arm) -->
+    <circle class="ridgey2-spark ridgey2-spark-dl" cx="16" cy="60" r="1" fill="#ffbb33" style="animation-delay: 0.26s"/>
+    <circle class="ridgey2-spark ridgey2-spark-dr" cx="84" cy="60" r="1" fill="#ffbb33" style="animation-delay: 0.14s"/>
+  ` : ''}
+
+  <defs>
+    <clipPath id="${clipId}">
+      <rect x="30" y="50" width="40" height="24" rx="3"/>
+    </clipPath>
+    <linearGradient id="m2-bodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#ea6834"/>
+      <stop offset="55%"  stop-color="#c04820"/>
+      <stop offset="100%" stop-color="#8b2f0a"/>
+    </linearGradient>
+    <linearGradient id="m2-headGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#ee6c36"/>
+      <stop offset="100%" stop-color="#9b3810"/>
+    </linearGradient>
+    <linearGradient id="m2-visorGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#2a1408"/>
+      <stop offset="100%" stop-color="#140804"/>
+    </linearGradient>
+    <radialGradient id="m2-screenGrad" cx="30%" cy="30%">
+      <stop offset="0%"   stop-color="#1a3322"/>
+      <stop offset="100%" stop-color="#06160b"/>
+    </radialGradient>
+    <linearGradient id="m2-armJointGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"   stop-color="#f07a44"/>
+      <stop offset="100%" stop-color="#a53810"/>
+    </linearGradient>
+    <linearGradient id="m2-handGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#d85528"/>
+      <stop offset="100%" stop-color="#6e2305"/>
+    </linearGradient>
+    <linearGradient id="m2-footGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%"   stop-color="#9b3510"/>
+      <stop offset="100%" stop-color="#4a1904"/>
+    </linearGradient>
+    <radialGradient id="m2-antennaBall" cx="35%" cy="35%">
+      <stop offset="0%"   stop-color="#ffbb66"/>
+      <stop offset="100%" stop-color="#c04820"/>
+    </radialGradient>
+  </defs>
+</svg>`;
+
+  // Scope gradient IDs per-SVG-instance to avoid collisions between
+    // multiple SVGs on the page (otherwise a hidden grid SVG's gradients
+    // shadow the visible SVG's, leaving it unfilled / unpainted).
+  svg = svg.replace(/m2-(bodyGrad|headGrad|visorGrad|screenGrad|armJointGrad|handGrad|footGrad|antennaBall)/g,
+             `m2u${uid}-$1`);
+
+  if (isNebula) {
+    const nebulaColors = {
+      "#ea6834": "#8494ff", "#c04820": "#6367ff", "#8b2f0a": "#4f54d9",
+      "#ee6c36": "#8f9dff", "#9b3810": "#6367ff", "#f07a44": "#a9b4ff",
+      "#a53810": "#6672ee", "#d85528": "#c9beff", "#6e2305": "#5b5fd2",
+      "#9b3510": "#656bdc", "#4a1904": "#363a93", "#ffbb66": "#ffdbfd",
+      "#2a1408": "#14183a", "#140804": "#090b22", "#1a3322": "#171f4f",
+      "#06160b": "#07091f", "#ff6b2b": "#8494ff", "#ff8855": "#ffdbfd",
+      "#331100": "#22265c", "#2288dd": "#6367ff", "#cc8800": "#9c7cff",
+      "#cc3300": "#5f65e8", "#44aaff": "#8494ff", "#88ccff": "#c9beff",
+      "#ffdd44": "#ffdbfd", "#ffee88": "#fff0ff", "#ff9933": "#c9beff",
+      "#ffbb33": "#c9beff", "#ff4444": "#ff7ac8", "#8899cc": "#c9beff",
+      "#6677bb": "#8494ff", "#445599": "#6367ff", "#4a5a88": "#8494ff",
+      "#33ffaa": "#c9beff", "#00ccaa": "#8494ff", "#ffaa33": "#ffdbfd",
+      "#00ee88": "#c9beff", "#ff9922": "#c9beff", "#ffee66": "#ffdbfd",
+      "#ffaa22": "#c9beff"
+    };
+    for (const [from, to] of Object.entries(nebulaColors)) svg = svg.replaceAll(from, to);
+    svg = svg
+      .replaceAll("rgba(0,255,180,0.18)", "rgba(201,190,255,0.2)")
+      .replaceAll("rgba(0,255,180,0.14)", "rgba(132,148,255,0.18)")
+      .replaceAll("rgba(0,255,180,0.12)", "rgba(255,219,253,0.16)")
+      .replaceAll("rgba(0,255,180,0.16)", "rgba(201,190,255,0.18)")
+      .replaceAll("rgba(139,47,10,0.7)", "rgba(99,103,255,0.62)");
+  }
+
+  return svg;
+}
+
+// ─────────────────────────────────────────────────────────
+// Render
+// ─────────────────────────────────────────────────────────
+const grid = document.getElementById('grid');
+function renderGrid() {
+  const breathing = document.getElementById('breathing').checked;
+  const version = document.getElementById('version').value;
+  grid.innerHTML = STATES.map(state => `
+    <div class="cell" data-state="${state}">
+      <div class="cell-label">${state}</div>
+      <div class="character-wrap">${ridgeySVG(state, { breathing, version })}</div>
+      <div class="cell-sub">${STATE_NOTES[state]}</div>
+    </div>
+  `).join('');
+  applyToggles();
+}
+
+const focusChar = document.getElementById('focus-char');
+const focusControls = document.getElementById('focus-controls');
+let currentFocusState = 'idle';
+function renderFocus() {
+  const breathing = document.getElementById('breathing').checked;
+  const version = document.getElementById('version').value;
+  focusChar.innerHTML = ridgeySVG(currentFocusState, { breathing, version });
+  focusControls.innerHTML = STATES.map(state => `
+    <button data-state="${state}" class="${state === currentFocusState ? 'active' : ''}">▸ ${state}</button>
+  `).join('');
+  focusControls.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => { currentFocusState = btn.dataset.state; renderFocus(); };
+  });
+  applyToggles();
+}
+
+
+const stream = document.getElementById('stream');
+const streamChar = document.getElementById('stream-char');
+const streamButtons = document.getElementById('stream-buttons');
+let currentStreamState = 'thinking';
+function setStreamState(state) {
+  currentStreamState = state;
+  renderStream();
+}
+function renderStream() {
+  const breathing = document.getElementById('breathing').checked;
+  const version = document.getElementById('version').value;
+  streamChar.innerHTML = ridgeySVG(currentStreamState, { breathing, version });
+  streamButtons.innerHTML = STATES.map((state, index) => `
+    <button data-state="${state}" class="${state === currentStreamState ? 'active' : ''}">${state}<span class="stream-key">${STREAM_KEYS[index]}</span></button>
+  `).join('');
+  streamButtons.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => setStreamState(btn.dataset.state);
+  });
+  stream.classList.toggle('transparent', document.getElementById('stream-transparent').checked);
+  applyToggles();
+}
+function applyToggles() {
+  const sil = document.getElementById('silhouette').checked;
+  const chk = document.getElementById('checker').checked;
+  document.querySelectorAll('.cell, .focus-character, .stream-character').forEach(el => {
+    el.classList.toggle('silhouette', sil);
+    el.classList.toggle('checker', chk);
+  });
+  const size = document.getElementById('size').value;
+  document.querySelectorAll('.character-wrap, .focus-character').forEach(el => {
+    el.style.width = size + 'px';
+    el.style.height = size + 'px';
+  });
+  const speed = document.getElementById('speed').value;
+  document.documentElement.style.setProperty('--anim-multiplier', (100 / speed));
+  document.querySelectorAll('[class*="ridgey-"]').forEach(el => {
+    el.style.animationDuration = '';
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+// Controls
+// ─────────────────────────────────────────────────────────
+document.getElementById('view-mode').onchange = (e) => {
+  const mode = e.target.value;
+  grid.classList.toggle('hidden', mode !== 'grid');
+  document.getElementById('focus').classList.toggle('on', mode === 'focus');
+  stream.classList.toggle('on', mode === 'stream');
+  if (mode === 'focus') renderFocus();
+  if (mode === 'stream') renderStream();
+};
+document.getElementById('size').oninput = applyToggles;
+document.getElementById('speed').oninput = () => {
+  const speed = document.getElementById('speed').value;
+  document.querySelectorAll('*').forEach(el => {
+    const style = getComputedStyle(el);
+    if (style.animationName && style.animationName !== 'none') {
+      const durs = style.animationDuration.split(',').map(d => {
+        const ms = parseFloat(d) * 1000;
+        return (ms / (speed / 100)) + 'ms';
+      }).join(',');
+      el.style.animationDuration = durs;
+    }
+  });
+};
+document.getElementById('silhouette').onchange = applyToggles;
+document.getElementById('checker').onchange = applyToggles;
+document.getElementById('breathing').onchange = () => { renderGrid(); renderFocus(); renderStream(); };
+document.getElementById('version').onchange = () => { renderGrid(); renderFocus(); renderStream(); };
+document.getElementById('stream-transparent').onchange = renderStream;
+
+// Click cell to jump into focus.
+grid.addEventListener('click', (e) => {
+  const cell = e.target.closest('.cell');
+  if (!cell) return;
+  currentFocusState = cell.dataset.state;
+  document.getElementById('view-mode').value = 'focus';
+  document.getElementById('view-mode').dispatchEvent(new Event('change'));
+});
+
+// Number keys act as quick manual state triggers for stream use.
+document.addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const index = STREAM_KEYS.indexOf(e.key);
+  if (index === -1) return;
+  document.getElementById('view-mode').value = 'stream';
+  document.getElementById('view-mode').dispatchEvent(new Event('change'));
+  setStreamState(STATES[index]);
+});
+
+renderGrid();</script>
+
+</body>
+</html>

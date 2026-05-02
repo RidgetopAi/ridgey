@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manny — GSAP Playground v2</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a0f;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', monospace;
+      color: #a0b4cc;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 70vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Floor line */
+    .stage::after {
+      content: '';
+      position: absolute;
+      bottom: 12%;
+      left: 5%;
+      right: 5%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(80, 160, 255, 0.2), transparent);
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 24px;
+      display: flex;
+      gap: 12px;
+      z-index: 10;
+    }
+    .controls button {
+      background: rgba(40, 120, 220, 0.15);
+      border: 1px solid rgba(80, 160, 255, 0.3);
+      color: #70a8e0;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+    .controls button:hover {
+      background: rgba(40, 120, 220, 0.3);
+      border-color: rgba(80, 160, 255, 0.6);
+      color: #a0d0ff;
+    }
+
+    .info {
+      position: fixed;
+      top: 24px;
+      left: 24px;
+      font-size: 11px;
+      color: rgba(120, 170, 230, 0.5);
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+
+<div class="info">
+  MANNY GSAP PLAYGROUND v2<br>
+  Color: Warm Electric Blue<br>
+  Animation: Roller glide entrance + turn to face
+</div>
+
+<div class="stage">
+  <div id="manny-container">
+    <svg
+      id="manny-svg"
+      viewBox="0 0 120 100"
+      width="240"
+      height="200"
+      style="overflow: visible"
+    >
+      <!-- ============================================= -->
+      <!--  SIDE PROFILE (visible during glide-in)       -->
+      <!-- ============================================= -->
+      <g id="manny-side" opacity="1">
+        <!-- Shadow -->
+        <ellipse id="side-shadow" cx="60" cy="96" rx="16" ry="3" fill="#000" opacity="0.25" />
+
+        <!-- Body — narrower from side, offset right to show depth -->
+        <rect x="48" y="38" width="22" height="46" rx="5" fill="url(#bodyGradSide)" />
+
+        <!-- Collar/shoulder — extends forward (left) as shoulder, shorter on back -->
+        <path d="M 38 40 Q 38 34 46 34 L 66 34 Q 70 34 70 38 L 70 46 Q 70 46 66 46 L 46 46 Q 38 46 38 40 Z" fill="url(#collarGradSide)" />
+        <rect x="40" y="35" width="10" height="3" rx="2" fill="rgba(255,255,255,0.1)" />
+
+        <!-- Belt -->
+        <rect x="46" y="60" width="26" height="5" rx="2" fill="#1a5a8a" opacity="0.7" />
+        <rect x="46" y="61" width="26" height="1.5" rx="1" fill="rgba(100,180,255,0.2)" />
+
+        <!-- Chest plate edge (side view — curved border visible on front/left) -->
+        <path d="M 48 44 Q 47 51 48 58" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="2.5" stroke-linecap="round" />
+
+        <!-- Head — side profile (one eye visible, flat front) -->
+        <rect x="44" y="12" width="28" height="28" rx="7" fill="url(#headGradSide)" />
+        <rect x="46" y="13" width="10" height="5" rx="3" fill="rgba(255,255,255,0.1)" />
+
+        <!-- Single eye (side view — facing left/direction of travel) -->
+        <rect x="46" y="21" width="10" height="10" rx="2" fill="#4da8ff" />
+        <rect id="side-pupil" x="47" y="24" width="4" height="4" rx="1" fill="rgba(0,0,0,0.75)" />
+
+        <!-- Mouth — side view, short smile -->
+        <path d="M 46 36 Q 50 38 54 36" fill="none" stroke="#4da8ff" stroke-width="2" stroke-linecap="round" />
+
+        <!-- Arm — side view, shaped in live editor -->
+        <path d="
+          M 34 45
+          C 23 54, 48 53, 53 54
+          C 59 55, 72 54, 64 55
+          C 65 43, 69 49, 66 49
+          L 66 38
+          C 74 42, 57 34, 54 39
+          C 59 39, 55 41, 54 47
+          Z
+        " fill="#2070b0" />
+
+        <!-- Feet with wheels! -->
+        <g id="side-feet">
+          <!-- Back foot -->
+          <rect x="48" y="80" width="8" height="7" rx="3" fill="#1a5a8a" />
+          <circle cx="52" cy="89" r="3.5" fill="#15405e" stroke="#2878b8" stroke-width="1" />
+          <circle cx="52" cy="89" r="1.2" fill="#4da8ff" opacity="0.6" />
+
+          <!-- Front foot -->
+          <rect x="60" y="80" width="8" height="7" rx="3" fill="#1a5a8a" />
+          <circle cx="64" cy="89" r="3.5" fill="#15405e" stroke="#2878b8" stroke-width="1" />
+          <circle cx="64" cy="89" r="1.2" fill="#4da8ff" opacity="0.6" />
+        </g>
+
+        <!-- Wheel spin lines (motion indicators) -->
+        <g id="side-wheel-spins" opacity="0">
+          <line x1="46" y1="89" x2="40" y2="89" stroke="#4da8ff" stroke-width="0.8" opacity="0.4" />
+          <line x1="46" y1="87" x2="38" y2="86" stroke="#4da8ff" stroke-width="0.6" opacity="0.3" />
+          <line x1="46" y1="91" x2="38" y2="92" stroke="#4da8ff" stroke-width="0.6" opacity="0.3" />
+        </g>
+
+        <!-- Motion trail lines behind body -->
+        <g id="side-motion-lines" opacity="0">
+          <line x1="40" y1="42" x2="28" y2="42" stroke="#4da8ff" stroke-width="0.8" opacity="0.3" stroke-linecap="round" />
+          <line x1="40" y1="50" x2="24" y2="50" stroke="#4da8ff" stroke-width="1" opacity="0.4" stroke-linecap="round" />
+          <line x1="40" y1="58" x2="30" y2="58" stroke="#4da8ff" stroke-width="0.6" opacity="0.25" stroke-linecap="round" />
+        </g>
+      </g>
+
+      <!-- ============================================= -->
+      <!--  FRONT VIEW (revealed after turn)             -->
+      <!-- ============================================= -->
+      <g id="manny-front" opacity="0">
+        <!-- Shadow -->
+        <ellipse id="front-shadow" cx="60" cy="96" rx="22" ry="4" fill="#000" opacity="0.25" />
+
+        <!-- Body -->
+        <rect x="42" y="38" width="36" height="46" rx="6" fill="url(#bodyGrad)" />
+
+        <!-- Collar -->
+        <rect x="38" y="34" width="44" height="12" rx="5" fill="url(#collarGrad)" />
+        <rect x="40" y="35" width="20" height="3" rx="2" fill="rgba(255,255,255,0.15)" />
+
+        <!-- Feet with wheels -->
+        <g id="front-feet">
+          <rect x="44" y="80" width="10" height="7" rx="3" fill="#1a5a8a" />
+          <circle cx="49" cy="89" r="3.5" fill="#15405e" stroke="#2878b8" stroke-width="1" />
+          <circle cx="49" cy="89" r="1.2" fill="#4da8ff" opacity="0.6" />
+
+          <rect x="66" y="80" width="10" height="7" rx="3" fill="#1a5a8a" />
+          <circle cx="71" cy="89" r="3.5" fill="#15405e" stroke="#2878b8" stroke-width="1" />
+          <circle cx="71" cy="89" r="1.2" fill="#4da8ff" opacity="0.6" />
+        </g>
+
+        <!-- Belt ring -->
+        <rect x="40" y="60" width="40" height="5" rx="2" fill="#1a5a8a" opacity="0.7" />
+        <rect x="40" y="61" width="40" height="1.5" rx="1" fill="rgba(100,180,255,0.25)" />
+
+        <!-- Chest plate -->
+        <rect x="47" y="44" width="26" height="14" rx="3" fill="rgba(0,0,0,0.25)" />
+        <rect x="49" y="46" width="22" height="10" rx="2" fill="url(#screenGrad)" />
+        <rect x="49" y="47" width="22" height="1" fill="rgba(80,180,255,0.15)" />
+        <rect x="49" y="49" width="22" height="1" fill="rgba(80,180,255,0.15)" />
+        <rect x="49" y="51" width="22" height="1" fill="rgba(80,180,255,0.15)" />
+        <rect x="49" y="53" width="22" height="1" fill="rgba(80,180,255,0.15)" />
+
+        <!-- Head -->
+        <rect x="40" y="12" width="40" height="28" rx="8" fill="url(#headGrad)" />
+        <rect x="42" y="13" width="16" height="5" rx="3" fill="rgba(255,255,255,0.12)" />
+
+        <!-- Eyes -->
+        <g id="front-eyes">
+          <rect x="46" y="21" width="10" height="10" rx="2" fill="#4da8ff" />
+          <rect x="64" y="21" width="10" height="10" rx="2" fill="#4da8ff" />
+          <rect id="front-pupil-l" x="49" y="24" width="4" height="4" rx="1" fill="rgba(0,0,0,0.75)" />
+          <rect id="front-pupil-r" x="67" y="24" width="4" height="4" rx="1" fill="rgba(0,0,0,0.75)" />
+        </g>
+
+        <!-- Mouth -->
+        <path id="front-mouth" d="M 50 36 Q 60 39 70 36" fill="none" stroke="#4da8ff" stroke-width="2" stroke-linecap="round" />
+
+        <!-- Arms -->
+        <rect id="front-arm-l" x="28" y="42" width="14" height="8" rx="4" fill="#2070b0" />
+        <rect id="front-arm-r" x="78" y="42" width="14" height="8" rx="4" fill="#2070b0" />
+      </g>
+
+      <!-- ============================================= -->
+      <!--  GRADIENT DEFS                                -->
+      <!-- ============================================= -->
+      <defs>
+        <!-- Front gradients -->
+        <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#3a8fd4" />
+          <stop offset="50%"  stop-color="#2870b0" />
+          <stop offset="100%" stop-color="#1a5080" />
+        </linearGradient>
+        <linearGradient id="collarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#4a9fe4" />
+          <stop offset="100%" stop-color="#1e6090" />
+        </linearGradient>
+        <linearGradient id="headGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#3590cc" />
+          <stop offset="100%" stop-color="#1a5080" />
+        </linearGradient>
+
+        <!-- Side gradients (slightly darker to show depth) -->
+        <linearGradient id="bodyGradSide" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#3080c0" />
+          <stop offset="50%"  stop-color="#2468a0" />
+          <stop offset="100%" stop-color="#165070" />
+        </linearGradient>
+        <linearGradient id="collarGradSide" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#4090d0" />
+          <stop offset="100%" stop-color="#1a5580" />
+        </linearGradient>
+        <linearGradient id="headGradSide" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#3085c0" />
+          <stop offset="100%" stop-color="#164870" />
+        </linearGradient>
+
+        <radialGradient id="screenGrad" cx="30%" cy="30%">
+          <stop offset="0%"   stop-color="#0a1e33" />
+          <stop offset="100%" stop-color="#050e1a" />
+        </radialGradient>
+      </defs>
+    </svg>
+  </div>
+</div>
+
+<div class="controls">
+  <button onclick="playEntrance()">Replay Entrance</button>
+  <button onclick="playWave()">Wave</button>
+  <button onclick="playBlink()">Blink</button>
+  <button onclick="playIdleBob()">Idle Bob</button>
+</div>
+
+<script>
+  const container = document.getElementById('manny-container');
+  const sideView  = document.getElementById('manny-side');
+  const frontView = document.getElementById('manny-front');
+  const sideMotion = document.getElementById('side-motion-lines');
+  const sideWheelSpins = document.getElementById('side-wheel-spins');
+  const sideFeet  = document.getElementById('side-feet');
+  const frontEyes = document.getElementById('front-eyes');
+  const frontArmR = document.getElementById('front-arm-r');
+  const frontBody = document.getElementById('manny-front');
+
+  // Wheel inner circles (for spin animation)
+  const wheelCircles = sideFeet.querySelectorAll('circle');
+
+  // ─── ENTRANCE: Glide in on rollers from right, stop, turn to face ───
+  function playEntrance() {
+    // Kill everything
+    gsap.killTweensOf("*");
+
+    // Reset state
+    gsap.set(container, { x: window.innerWidth + 100, scaleX: 1 });
+    gsap.set(sideView, { opacity: 1 });
+    gsap.set(frontView, { opacity: 0, scaleX: 1 });
+    gsap.set(sideMotion, { opacity: 0 });
+    gsap.set(sideWheelSpins, { opacity: 0 });
+
+    const tl = gsap.timeline();
+
+    // Phase 1: Glide in from right — smooth deceleration
+    // Motion lines and wheel spins appear during movement
+    tl.to(sideMotion, {
+      opacity: 1,
+      duration: 0.15,
+    }, 0)
+    .to(sideWheelSpins, {
+      opacity: 1,
+      duration: 0.15,
+    }, 0)
+
+    // The actual glide
+    .to(container, {
+      x: 0,
+      duration: 2.0,
+      ease: "power2.out",    // fast start, smooth deceleration
+    }, 0)
+
+    // Subtle body lean forward during movement (leaning into the glide)
+    .to(sideView, {
+      rotation: -3,
+      transformOrigin: "60% 90%",
+      duration: 0.4,
+      ease: "power1.out",
+    }, 0)
+    // Then settle upright as decelerating
+    .to(sideView, {
+      rotation: 0,
+      duration: 0.8,
+      ease: "power2.out",
+    }, 1.0)
+
+    // Fade out motion lines as slowing down
+    .to(sideMotion, {
+      opacity: 0,
+      duration: 0.6,
+      ease: "power1.in",
+    }, 1.2)
+    .to(sideWheelSpins, {
+      opacity: 0,
+      duration: 0.6,
+      ease: "power1.in",
+    }, 1.2)
+
+    // Phase 2: Arrived. Brief pause, then turn to face camera.
+    // The turn: side view squishes to 0 (turning away), front view expands from 0 (turning toward)
+
+    // Squish side view to nothing (turning)
+    .to(container, {
+      scaleX: 0.05,
+      duration: 0.2,
+      ease: "power2.in",
+    }, 2.3)
+
+    // At the thinnest point, swap: hide side, show front
+    .set(sideView, { opacity: 0 }, 2.5)
+    .set(frontView, { opacity: 1, scaleX: 1 }, 2.5)
+
+    // Expand back out — front view revealed
+    .to(container, {
+      scaleX: 1,
+      duration: 0.35,
+      ease: "back.out(1.4)",
+    }, 2.5)
+
+    // Phase 3: "Hello!" — small bounce on arrival
+    .to(frontView, {
+      y: -8,
+      duration: 0.15,
+      ease: "power2.out",
+    }, 2.85)
+    .to(frontView, {
+      y: 0,
+      duration: 0.3,
+      ease: "bounce.out",
+    }, 3.0)
+
+    // Eyes widen slightly (pupils grow then settle)
+    .to("#front-pupil-l, #front-pupil-r", {
+      attr: { width: 5, height: 5 },
+      duration: 0.1,
+    }, 2.85)
+    .to("#front-pupil-l, #front-pupil-r", {
+      attr: { width: 4, height: 4 },
+      duration: 0.2,
+      ease: "power2.out",
+    }, 2.95);
+
+    return tl;
+  }
+
+  // ─── WAVE ───
+  function playWave() {
+    if (frontView.style.opacity === "0") return; // only works in front view
+    const tl = gsap.timeline();
+    tl.to(frontArmR, {
+      rotation: -45, y: -8, duration: 0.25, ease: "power2.out", transformOrigin: "0% 50%",
+    })
+    .to(frontArmR, { rotation: -30, duration: 0.12, ease: "power1.inOut" })
+    .to(frontArmR, { rotation: -50, duration: 0.12, ease: "power1.inOut" })
+    .to(frontArmR, { rotation: -30, duration: 0.12, ease: "power1.inOut" })
+    .to(frontArmR, { rotation: -50, duration: 0.12, ease: "power1.inOut" })
+    .to(frontArmR, { rotation: 0, y: 0, duration: 0.3, ease: "power2.inOut" });
+  }
+
+  // ─── BLINK ───
+  function playBlink() {
+    if (frontView.style.opacity === "0") return;
+    gsap.to(frontEyes, {
+      scaleY: 0.05, duration: 0.08, transformOrigin: "50% 50%",
+      yoyo: true, repeat: 1, ease: "power2.in",
+    });
+  }
+
+  // ─── IDLE BOB ───
+  function playIdleBob() {
+    if (frontView.style.opacity === "0") return;
+    // Kill existing idle
+    gsap.killTweensOf(frontView);
+    gsap.to(frontView, {
+      y: -6, duration: 1.0, ease: "sine.inOut",
+      yoyo: true, repeat: 5,
+    });
+  }
+
+  // ─── Auto-play ───
+  window.addEventListener('load', () => {
+    setTimeout(playEntrance, 600);
+  });
+</script>
+
+</body>
+</html>

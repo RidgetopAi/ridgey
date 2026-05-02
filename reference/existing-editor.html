@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manny — Live SVG Path Editor</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a0f;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+      color: #a0b4cc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    h1 {
+      font-size: 13px;
+      letter-spacing: 0.15em;
+      color: rgba(120, 170, 230, 0.5);
+      margin: 20px 0 8px;
+      text-transform: uppercase;
+    }
+
+    .layout {
+      display: flex;
+      gap: 24px;
+      padding: 16px 24px;
+      width: 100%;
+      max-width: 1200px;
+    }
+
+    .svg-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .code-panel {
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #editor-svg {
+      background: #0e0e16;
+      border: 1px solid rgba(80, 160, 255, 0.15);
+      border-radius: 12px;
+      cursor: default;
+    }
+
+    .instructions {
+      font-size: 11px;
+      color: rgba(120, 170, 230, 0.4);
+      line-height: 1.8;
+      margin-top: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      background: #0e0e16;
+      border: 1px solid rgba(80, 160, 255, 0.2);
+      border-radius: 8px;
+      color: #80c0ff;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      padding: 12px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: rgba(80, 160, 255, 0.5);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      background: rgba(40, 120, 220, 0.15);
+      border: 1px solid rgba(80, 160, 255, 0.3);
+      color: #70a8e0;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      transition: all 0.2s;
+      flex: 1;
+    }
+    button:hover {
+      background: rgba(40, 120, 220, 0.3);
+      border-color: rgba(80, 160, 255, 0.6);
+      color: #a0d0ff;
+    }
+    button.active {
+      background: rgba(40, 120, 220, 0.35);
+      border-color: rgba(80, 160, 255, 0.7);
+      color: #c0e0ff;
+    }
+
+    .label {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: rgba(120, 170, 230, 0.4);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 11px;
+      color: rgba(120, 170, 230, 0.5);
+      margin-top: 6px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .copied {
+      color: #44ddaa !important;
+      border-color: rgba(68, 221, 170, 0.5) !important;
+    }
+
+    .part-selector {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .part-selector button {
+      flex: 0;
+      padding: 6px 12px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Manny Live SVG Editor</h1>
+
+<div class="layout">
+  <!-- SVG Canvas -->
+  <div class="svg-panel">
+    <svg
+      id="editor-svg"
+      viewBox="0 0 120 100"
+      width="600"
+      height="500"
+    >
+      <!-- Grid for reference -->
+      <defs>
+        <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M 10 0 L 0 0 0 10" fill="none" stroke="rgba(80,160,255,0.06)" stroke-width="0.3" />
+        </pattern>
+        <linearGradient id="bodyGradSide" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#3080c0" />
+          <stop offset="50%" stop-color="#2468a0" />
+          <stop offset="100%" stop-color="#165070" />
+        </linearGradient>
+        <linearGradient id="collarGradSide" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#4090d0" />
+          <stop offset="100%" stop-color="#1a5580" />
+        </linearGradient>
+        <linearGradient id="headGradSide" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#3085c0" />
+          <stop offset="100%" stop-color="#164870" />
+        </linearGradient>
+        <radialGradient id="screenGrad" cx="30%" cy="30%">
+          <stop offset="0%" stop-color="#0a1e33" />
+          <stop offset="100%" stop-color="#050e1a" />
+        </radialGradient>
+      </defs>
+
+      <rect width="120" height="100" fill="url(#grid)" />
+
+      <!-- Axis labels every 10 units -->
+      <g id="axis-labels" font-size="2.5" fill="rgba(80,160,255,0.2)" font-family="monospace">
+        <text x="10" y="3">10</text><text x="20" y="3">20</text><text x="30" y="3">30</text>
+        <text x="40" y="3">40</text><text x="50" y="3">50</text><text x="60" y="3">60</text>
+        <text x="70" y="3">70</text><text x="80" y="3">80</text>
+        <text x="1" y="10">10</text><text x="1" y="20">20</text><text x="1" y="30">30</text>
+        <text x="1" y="40">40</text><text x="1" y="50">50</text><text x="1" y="60">60</text>
+        <text x="1" y="70">70</text><text x="1" y="80">80</text><text x="1" y="90">90</text>
+      </g>
+
+      <!-- ========== MANNY SIDE VIEW (static context) ========== -->
+      <g id="manny-context">
+        <!-- Shadow -->
+        <ellipse cx="60" cy="96" rx="16" ry="3" fill="#000" opacity="0.25" />
+
+        <!-- Body -->
+        <rect x="48" y="38" width="22" height="46" rx="5" fill="url(#bodyGradSide)" />
+
+        <!-- Collar/shoulder -->
+        <path d="M 38 40 Q 38 34 46 34 L 66 34 Q 70 34 70 38 L 70 46 Q 70 46 66 46 L 46 46 Q 38 46 38 40 Z" fill="url(#collarGradSide)" />
+        <rect x="40" y="35" width="10" height="3" rx="2" fill="rgba(255,255,255,0.1)" />
+
+        <!-- Belt -->
+        <rect x="46" y="60" width="26" height="5" rx="2" fill="#1a5a8a" opacity="0.7" />
+
+        <!-- Chest plate edge -->
+        <path d="M 48 44 Q 47 51 48 58" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="2.5" stroke-linecap="round" />
+
+        <!-- Head -->
+        <rect x="44" y="12" width="28" height="28" rx="7" fill="url(#headGradSide)" />
+        <rect x="46" y="13" width="10" height="5" rx="3" fill="rgba(255,255,255,0.1)" />
+
+        <!-- Eye -->
+        <rect x="46" y="21" width="10" height="10" rx="2" fill="#4da8ff" />
+        <rect x="47" y="24" width="4" height="4" rx="1" fill="rgba(0,0,0,0.75)" />
+
+        <!-- Mouth -->
+        <path d="M 46 36 Q 50 38 54 36" fill="none" stroke="#4da8ff" stroke-width="2" stroke-linecap="round" />
+
+        <!-- Feet with wheels -->
+        <rect x="48" y="80" width="8" height="7" rx="3" fill="#1a5a8a" />
+        <circle cx="52" cy="89" r="3.5" fill="#15405e" stroke="#2878b8" stroke-width="1" />
+        <circle cx="52" cy="89" r="1.2" fill="#4da8ff" opacity="0.6" />
+        <rect x="60" y="80" width="8" height="7" rx="3" fill="#1a5a8a" />
+        <circle cx="64" cy="89" r="3.5" fill="#15405e" stroke="#2878b8" stroke-width="1" />
+        <circle cx="64" cy="89" r="1.2" fill="#4da8ff" opacity="0.6" />
+      </g>
+
+      <!-- ========== EDITABLE PATH (the arm) ========== -->
+      <path id="editable-path" d="" fill="#2070b0" />
+
+      <!-- ========== CONTROL POINTS OVERLAY ========== -->
+      <g id="handle-lines"></g>
+      <g id="control-points"></g>
+
+      <!-- Tooltip -->
+      <g id="tooltip" opacity="0">
+        <rect x="0" y="0" width="28" height="8" rx="2" fill="rgba(0,0,0,0.8)" />
+        <text x="14" y="5.5" text-anchor="middle" font-size="3.5" fill="#80c0ff" font-family="monospace" id="tooltip-text"></text>
+      </g>
+    </svg>
+
+    <div class="legend">
+      <span><span class="legend-dot" style="background:#ff6b6b"></span>Endpoints (M, end of C)</span>
+      <span><span class="legend-dot" style="background:#ffd93d"></span>Control handles (C pulls)</span>
+    </div>
+
+    <div class="instructions">
+      Drag points to reshape. Red = endpoints, Yellow = curve handles.<br>
+      Grid = 10-unit squares. Coordinates shown on hover.
+    </div>
+  </div>
+
+  <!-- Code Panel -->
+  <div class="code-panel">
+    <div>
+      <div class="label">Editable Part</div>
+      <div class="part-selector">
+        <button id="btn-arm" class="active" onclick="switchPart('arm')">Arm</button>
+        <button id="btn-collar" onclick="switchPart('collar')">Collar</button>
+        <button id="btn-mouth" onclick="switchPart('mouth')">Mouth</button>
+        <button id="btn-chest" onclick="switchPart('chest')">Chest Edge</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="label">Path Code (edit live)</div>
+      <textarea id="path-code" spellcheck="false"></textarea>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="copyPath()">Copy Path</button>
+      <button onclick="resetPart()">Reset</button>
+    </div>
+
+    <div>
+      <div class="label">All Edited Paths (copy for Claude)</div>
+      <textarea id="all-paths" style="height: 140px; color: #66aa88;" spellcheck="false" readonly></textarea>
+    </div>
+
+    <div class="btn-row">
+      <button onclick="copyAll()">Copy All</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ─── Editable part definitions ───
+  const PARTS = {
+    arm: {
+      d: `M 46 43 C 40 43, 36 44, 34 48 C 33 51, 33 52, 30 53 C 27 54, 26 52, 26 50 L 28 40 C 28 37, 30 36, 32 36 C 36 36, 42 38, 46 40 Z`,
+      fill: "#2070b0",
+      stroke: "none",
+      strokeWidth: 0,
+    },
+    collar: {
+      d: `M 38 40 Q 38 34 46 34 L 66 34 Q 70 34 70 38 L 70 46 Q 70 46 66 46 L 46 46 Q 38 46 38 40 Z`,
+      fill: "url(#collarGradSide)",
+      stroke: "none",
+      strokeWidth: 0,
+    },
+    mouth: {
+      d: `M 46 36 Q 50 38 54 36`,
+      fill: "none",
+      stroke: "#4da8ff",
+      strokeWidth: 2,
+    },
+    chest: {
+      d: `M 48 44 Q 47 51 48 58`,
+      fill: "none",
+      stroke: "rgba(0,0,0,0.35)",
+      strokeWidth: 2.5,
+    },
+  };
+
+  // Store edits
+  const edited = {};
+  let currentPart = 'arm';
+
+  const svgEl = document.getElementById('editor-svg');
+  const pathEl = document.getElementById('editable-path');
+  const codeEl = document.getElementById('path-code');
+  const allPathsEl = document.getElementById('all-paths');
+  const handleLinesG = document.getElementById('handle-lines');
+  const controlPointsG = document.getElementById('control-points');
+  const tooltipG = document.getElementById('tooltip');
+  const tooltipText = document.getElementById('tooltip-text');
+
+  // ─── Parse path string into segments ───
+  function parsePath(d) {
+    const segments = [];
+    // Normalize: add spaces around letters
+    const normalized = d.replace(/([MmCcLlQqZz])/g, ' $1 ').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+    const tokens = normalized.split(' ');
+
+    let i = 0;
+    while (i < tokens.length) {
+      const cmd = tokens[i];
+      i++;
+      if (cmd === 'M' || cmd === 'L') {
+        segments.push({ cmd, points: [{ x: +tokens[i], y: +tokens[i+1] }] });
+        i += 2;
+      } else if (cmd === 'C') {
+        segments.push({ cmd, points: [
+          { x: +tokens[i], y: +tokens[i+1] },   // handle1
+          { x: +tokens[i+2], y: +tokens[i+3] }, // handle2
+          { x: +tokens[i+4], y: +tokens[i+5] }, // endpoint
+        ]});
+        i += 6;
+      } else if (cmd === 'Q') {
+        segments.push({ cmd, points: [
+          { x: +tokens[i], y: +tokens[i+1] },   // handle
+          { x: +tokens[i+2], y: +tokens[i+3] }, // endpoint
+        ]});
+        i += 4;
+      } else if (cmd === 'Z' || cmd === 'z') {
+        segments.push({ cmd: 'Z', points: [] });
+      }
+    }
+    return segments;
+  }
+
+  // ─── Segments back to d string ───
+  function segmentsToD(segments) {
+    return segments.map(s => {
+      if (s.cmd === 'Z') return 'Z';
+      const pts = s.points.map(p => `${Math.round(p.x)} ${Math.round(p.y)}`).join(', ');
+      return `${s.cmd} ${pts}`;
+    }).join('\n');
+  }
+
+  // ─── Render control points + handle lines ───
+  let segments = [];
+  let dragging = null;
+
+  function renderControls() {
+    handleLinesG.innerHTML = '';
+    controlPointsG.innerHTML = '';
+
+    let prevEndpoint = null;
+
+    segments.forEach((seg, si) => {
+      seg.points.forEach((pt, pi) => {
+        const isEndpoint = (seg.cmd === 'M' || seg.cmd === 'L' ||
+          (seg.cmd === 'C' && pi === 2) || (seg.cmd === 'Q' && pi === 1));
+        const isHandle = !isEndpoint;
+
+        // Draw handle lines (connect handle to its related endpoint)
+        if (isHandle) {
+          let anchor;
+          if (seg.cmd === 'C' && pi === 0 && prevEndpoint) {
+            anchor = prevEndpoint; // first handle connects to previous endpoint
+          } else if (seg.cmd === 'C' && pi === 1) {
+            anchor = seg.points[2]; // second handle connects to this segment's endpoint
+          } else if (seg.cmd === 'Q' && pi === 0) {
+            if (prevEndpoint) {
+              anchor = prevEndpoint;
+              // also draw to endpoint
+              const line2 = ln(pt.x, pt.y, seg.points[1].x, seg.points[1].y);
+              handleLinesG.appendChild(line2);
+            }
+          }
+          if (anchor) {
+            const line = ln(pt.x, pt.y, anchor.x, anchor.y);
+            handleLinesG.appendChild(line);
+          }
+        }
+
+        // Control point circle
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', pt.x);
+        circle.setAttribute('cy', pt.y);
+        circle.setAttribute('r', isEndpoint ? 1.8 : 1.4);
+        circle.setAttribute('fill', isEndpoint ? '#ff6b6b' : '#ffd93d');
+        circle.setAttribute('stroke', isEndpoint ? '#cc3333' : '#cc9900');
+        circle.setAttribute('stroke-width', '0.3');
+        circle.style.cursor = 'grab';
+        circle.dataset.si = si;
+        circle.dataset.pi = pi;
+
+        circle.addEventListener('mousedown', onDragStart);
+        circle.addEventListener('mouseenter', () => showTooltip(pt));
+        circle.addEventListener('mouseleave', hideTooltip);
+
+        controlPointsG.appendChild(circle);
+
+        if (isEndpoint) prevEndpoint = pt;
+      });
+    });
+  }
+
+  function ln(x1, y1, x2, y2) {
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+    l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+    l.setAttribute('stroke', 'rgba(255,217,61,0.3)');
+    l.setAttribute('stroke-width', '0.4');
+    l.setAttribute('stroke-dasharray', '1,1');
+    return l;
+  }
+
+  function showTooltip(pt) {
+    tooltipG.setAttribute('opacity', '1');
+    tooltipG.setAttribute('transform', `translate(${pt.x - 14}, ${pt.y - 11})`);
+    tooltipText.textContent = `${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+  }
+
+  function hideTooltip() {
+    tooltipG.setAttribute('opacity', '0');
+  }
+
+  // ─── Dragging ───
+  function svgPoint(e) {
+    const pt = svgEl.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    return pt.matrixTransform(svgEl.getScreenCTM().inverse());
+  }
+
+  function onDragStart(e) {
+    e.preventDefault();
+    dragging = { si: +e.target.dataset.si, pi: +e.target.dataset.pi };
+    e.target.style.cursor = 'grabbing';
+    document.addEventListener('mousemove', onDragMove);
+    document.addEventListener('mouseup', onDragEnd);
+  }
+
+  function onDragMove(e) {
+    if (!dragging) return;
+    const p = svgPoint(e);
+    const pt = segments[dragging.si].points[dragging.pi];
+    pt.x = Math.round(p.x);
+    pt.y = Math.round(p.y);
+    update();
+    showTooltip(pt);
+  }
+
+  function onDragEnd() {
+    dragging = null;
+    document.removeEventListener('mousemove', onDragMove);
+    document.removeEventListener('mouseup', onDragEnd);
+  }
+
+  // ─── Update path + code ───
+  function update() {
+    const d = segmentsToD(segments);
+    pathEl.setAttribute('d', d);
+    codeEl.value = d;
+    edited[currentPart] = d;
+    updateAllPaths();
+    renderControls();
+  }
+
+  function updateAllPaths() {
+    const lines = Object.entries(edited)
+      .map(([name, d]) => `--- ${name} ---\n${d}`)
+      .join('\n\n');
+    allPathsEl.value = lines;
+  }
+
+  // ─── Code textarea → live update ───
+  codeEl.addEventListener('input', () => {
+    try {
+      const newSegments = parsePath(codeEl.value);
+      if (newSegments.length > 0) {
+        segments = newSegments;
+        pathEl.setAttribute('d', codeEl.value.replace(/\n/g, ' '));
+        edited[currentPart] = codeEl.value;
+        updateAllPaths();
+        renderControls();
+      }
+    } catch (e) { /* ignore parse errors while typing */ }
+  });
+
+  // ─── Part switching ───
+  function switchPart(name) {
+    // Save current
+    edited[currentPart] = segmentsToD(segments);
+
+    currentPart = name;
+    const part = PARTS[name];
+    const d = edited[name] || part.d;
+
+    // Update path style
+    pathEl.setAttribute('fill', part.fill);
+    pathEl.setAttribute('stroke', part.stroke);
+    pathEl.setAttribute('stroke-width', part.strokeWidth);
+    if (part.stroke !== 'none') {
+      pathEl.setAttribute('stroke-linecap', 'round');
+    }
+
+    segments = parsePath(d);
+    update();
+
+    // Update button states
+    document.querySelectorAll('.part-selector button').forEach(b => b.classList.remove('active'));
+    document.getElementById('btn-' + name).classList.add('active');
+  }
+
+  function resetPart() {
+    const part = PARTS[currentPart];
+    segments = parsePath(part.d);
+    delete edited[currentPart];
+    update();
+  }
+
+  function copyPath() {
+    navigator.clipboard.writeText(codeEl.value);
+    const btn = event.target;
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy Path'; btn.classList.remove('copied'); }, 1500);
+  }
+
+  function copyAll() {
+    navigator.clipboard.writeText(allPathsEl.value);
+    const btn = event.target;
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy All'; btn.classList.remove('copied'); }, 1500);
+  }
+
+  // ─── Init ───
+  switchPart('arm');
+</script>
+
+</body>
+</html>
